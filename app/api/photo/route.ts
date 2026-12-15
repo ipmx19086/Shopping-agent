@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { lookalikes, provider, search } from "@/lib/agent";
 import { readPhoto } from "@/lib/providers/gemini";
+import { asAudience } from "@/lib/audience";
 
 export const runtime = "nodejs";
 const MAX_BYTES = 6 * 1024 * 1024;
@@ -24,7 +25,8 @@ export async function POST(req: Request) {
     const file = form.get("photo");
     const imageUrl = String(form.get("imageUrl") ?? "").trim();
     const stores = String(form.get("stores") ?? "").split(",").filter(Boolean);
-    const opts = { stores, maxPrice: Number(form.get("maxPrice")) || undefined, minRating: Number(form.get("minRating")) || undefined };
+    const audience = asAudience(form.get("audience"));
+    const opts = { stores, audience, maxPrice: Number(form.get("maxPrice")) || undefined, minRating: Number(form.get("minRating")) || undefined };
 
     let photo: { query: string; details: string[] };
     if (process.env.GEMINI_API_KEY) {
@@ -42,7 +44,7 @@ export async function POST(req: Request) {
       } else {
         return NextResponse.json({ error: "Add a photo or an https image link." }, { status: 400 });
       }
-      photo = await readPhoto(bytes.toString("base64"), mime);
+      photo = await readPhoto(bytes.toString("base64"), mime, audience);
     } else if (provider() === "demo") {
       photo = { query: "women red ribbed cotton tank top", details: ["red", "tank top", "ribbed cotton", "solid", "scoop neck, sleeveless", "women"] };
     } else {

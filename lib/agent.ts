@@ -6,6 +6,7 @@ import { bestPerStore, rank } from "./rank.ts";
 import * as serper from "./providers/serper.ts";
 import * as serpapi from "./providers/serpapi.ts";
 import * as demo from "./providers/demo.ts";
+import { type Audience, fits, withAudience } from "./audience.ts";
 
 export type Provider = SearchResult["provider"];
 
@@ -21,10 +22,12 @@ async function shop(q: string, p: Provider): Promise<Offer[]> {
   return demo.shopping(q);
 }
 
-export type SearchOpts = { stores?: string[]; maxPrice?: number; minRating?: number; deep?: boolean };
+export type SearchOpts = { stores?: string[]; maxPrice?: number; minRating?: number; deep?: boolean; audience?: Audience };
 
-export async function search(query: string, opts: SearchOpts = {}): Promise<SearchResult> {
+export async function search(typed: string, opts: SearchOpts = {}): Promise<SearchResult> {
   const p = provider();
+  const audience = opts.audience ?? "any";
+  const query = withAudience(typed, audience);
   const stores = opts.stores?.length ? opts.stores : STORES.filter((s) => s.default).map((s) => s.id);
   let used = 1;
   let offers = await shop(query, p);
@@ -42,7 +45,7 @@ export async function search(query: string, opts: SearchOpts = {}): Promise<Sear
   const seen = new Set<string>();
   offers = offers.filter((o) => o.link && !seen.has(o.link) && seen.add(o.link));
 
-  const results = rank(offers.filter((o) => stores.includes(o.store)), opts);
+  const results = rank(offers.filter((o) => stores.includes(o.store) && fits(o.title, audience)), opts);
   const missing = stores.filter((id) => !results.some((r) => r.store === id)).map(storeName);
   return {
     query,
