@@ -68,3 +68,11 @@ footer{color:var(--mut);font-size:14px;padding-bottom:32px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .for{font-weight:800;font-size:15px;margin-right:2px}
 .searched{color:var(--mut);margin:0 0 16px}
+.brand{font-weight:800;font-size:15px;color:var(--blue);margin:10px 0 0}
+.bn{font-weight:800}
+.spec{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 2px;font-size:14px}
+.spec div{display:flex;gap:4px}
+.spec dt{color:var(--mut)}
+.spec dt::after{content:":"}
+.spec dd{margin:0;font-weight:600}
+.spec dd.nl{font-weight:400;color:var(--mut);font-style:italic}

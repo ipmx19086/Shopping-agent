@@ -7,19 +7,69 @@ import * as serper from "./providers/serper.ts";
 import * as serpapi from "./providers/serpapi.ts";
 import * as demo from "./providers/demo.ts";
 import { type Audience, fits, withAudience } from "./audience.ts";
+import { checked, fromTitle } from "./details.ts";
+import { readTitles } from "./providers/gemini.ts";
+import type { Scored } from "./types.ts";
+
+export const PER_BRAND = 3;
+
+// Uniform details for each listing, taken only from its own title.
+async function describe(list: Scored[]): Promise<void> {
+  const rules = list.map((o) => fromTitle(o.title));
+  let ai: Record<string, unknown>[] = [];
+  if (process.env.GEMINI_API_KEY && list.length) {
+    ai = await readTitles(list.slice(0, 40).map((o) => o.title)).catch(() => []);
+  }
+  list.forEach((o, i) => (o.details = ai[i] ? checked(o.title, ai[i] as any, rules[i]) : rules[i]));
+}
+
+// Google Shopping often returns many listings of one brand. Keep the best
+// few of each so the list compares brands; the best pick is unaffected.
+function spread(list: Scored[]): { shown: Scored[]; hidden: number } {
+  const count: Record<string, number> = {};
+  const shown = list.filter((o) => {
+    const b = (o.details?.brand ?? "").toLowerCase();
+    if (!b) return true;
+    count[b] = (count[b] ?? 0) + 1;
+    return count[b] <= PER_BRAND;
+  });
+  return { shown, hidden: list.length - shown.length };
+}
 
 export type Provider = SearchResult["provider"];
 
+export class SetupError extends Error {}
+
+// Live data only. Sample listings run only when DEMO_MODE=1 is set on purpose
+// (for local development); a missing key is an error, never fake results.
 export function provider(): Provider {
-  if (process.env.SERPER_API_KEY) return "serper";
-  if (process.env.SERPAPI_API_KEY) return "serpapi";
-  return "demo";
+  if (process.env.SERPER_API_KEY?.trim()) return "serper";
+  if (process.env.SERPAPI_API_KEY?.trim()) return "serpapi";
+  if (process.env.DEMO_MODE === "1") return "demo";
+  throw new SetupError("Live search isn't connected: this deployment can't see SERPAPI_API_KEY or SERPER_API_KEY. Add one in Vercel → Settings → Environment Variables (tick Production), then redeploy.");
 }
 
+// Same search within an hour is served from memory, so trial users repeating
+// a search don't spend the free monthly allowance twice.
+const CACHE = new Map<string, { at: number; offers: Offer[] }>();
+const HOUR = 3600_000;
+
 async function shop(q: string, p: Provider): Promise<Offer[]> {
-  if (p === "serper") return serper.shopping(q);
-  if (p === "serpapi") return serpapi.shopping(q);
-  return demo.shopping(q);
+  if (p === "demo") return demo.shopping(q);
+  const key = `${p}:${q.toLowerCase().trim()}`;
+  const hit = CACHE.get(key);
+  if (hit && Date.now() - hit.at < HOUR) return hit.offers;
+  try {
+    const offers = p === "serper" ? await serper.shopping(q) : await serpapi.shopping(q);
+    if (CACHE.size > 500) CACHE.clear();
+    CACHE.set(key, { at: Date.now(), offers });
+    return offers;
+  } catch (e) {
+    const m = (e as Error).message;
+    if (/\b(401|403)\b|invalid api key|unauthor/i.test(m)) throw new SetupError(`The ${p === "serper" ? "Serper" : "SerpApi"} key was refused. Check the key in Vercel and redeploy.`);
+    if (/\b429\b|run out|limit|quota|credits/i.test(m)) throw new Error("Today's free search allowance is used up. Please try again later.");
+    throw e;
+  }
 }
 
 export type SearchOpts = { stores?: string[]; maxPrice?: number; minRating?: number; deep?: boolean; audience?: Audience };
@@ -45,7 +95,9 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
   const seen = new Set<string>();
   offers = offers.filter((o) => o.link && !seen.has(o.link) && seen.add(o.link));
 
-  const results = rank(offers.filter((o) => stores.includes(o.store) && fits(o.title, audience)), opts);
+  const ranked = rank(offers.filter((o) => stores.includes(o.store) && fits(o.title, audience)), opts);
+  await describe(ranked);
+  const { shown: results, hidden } = spread(ranked);
   const missing = stores.filter((id) => !results.some((r) => r.store === id)).map(storeName);
   return {
     query,
@@ -54,8 +106,9 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
     results,
     bestPerStore: bestPerStore(results),
     searchesUsed: used,
+    hiddenByBrand: hidden,
     note: [
-      p === "demo" ? "Demo mode: these are sample listings, not real prices. Add a free search key to see live results." : "",
+      p === "demo" ? "DEMO_MODE is on: these are sample listings, not real prices." : "",
       missing.length ? `No listings found on ${missing.join(", ")} for this search.` : "",
     ].filter(Boolean).join(" "),
   };

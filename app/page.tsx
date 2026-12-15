@@ -7,6 +7,30 @@ import { AUDIENCES, asAudience, type Audience } from "@/lib/audience";
 const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
 const EXAMPLES = ["red tank top", "white linen shirt men", "black block heels", "denim jacket women"];
 
+// Same six fields, same order, on every listing. Values come only from the
+// store's own title; anything the title doesn't state shows as "not listed".
+function Spec({ o }: { o: Offer }) {
+  const d = o.details;
+  const rows: [string, string | null | undefined][] = [
+    ["Brand", d?.brand], ["Item", d?.item], ["Fabric", d?.fabric], ["Gender", d?.gender], ["Size", d?.size], ["Site", storeName(o.store)],
+  ];
+  return (
+    <dl className="spec">
+      {rows.map(([k, v]) => (
+        <div key={k}><dt>{k}</dt><dd className={v ? "" : "nl"}>{v || (k === "Size" ? "pick on site" : "not listed")}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+// Store's title word for word, brand in bold; brand added in front only if
+// the title doesn't start with it.
+function Title({ o }: { o: Offer }) {
+  const b = o.details?.brand;
+  if (b && o.title.toLowerCase().startsWith(b.toLowerCase())) return <><b className="bn">{o.title.slice(0, b.length)}</b>{o.title.slice(b.length)}</>;
+  return <><b className="bn">{b ?? "Brand not listed"}</b> · {o.title}</>;
+}
+
 function Pic({ src, alt, label }: { src: string | null; alt: string; label: string }) {
   const [bad, setBad] = useState(false);
   return <div className="pic">{src && !bad ? <img src={src} alt={alt} loading="lazy" onError={() => setBad(true)} /> : label}</div>;
@@ -22,7 +46,7 @@ export default function Home() {
   const [maxPrice, setMaxPrice] = useState("");
   const [minRating, setMinRating] = useState("");
   const [audience, setAudience] = useState<Audience>("any");
-  const [deep, setDeep] = useState(false);
+  const deep = false; // per-store searches spend the free allowance fast; off for trials
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [res, setRes] = useState<SearchResult | null>(null);
@@ -126,7 +150,6 @@ export default function Home() {
                 <option value="">any</option><option value="3.5">3.5★+</option><option value="4">4★+</option><option value="4.3">4.3★+</option>
               </select>
             </label>
-            {mode === "text" && <label><input id="deep" type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> Search each store separately (uses more free searches)</label>}
           </div>
         </div>
       </header>
@@ -169,8 +192,10 @@ export default function Home() {
               <Pic src={best.image} alt={best.title} label={best.storeName} />
               <div>
                 <span className="pill">Best value · {best.score}/100</span>
+                <p className="brand">{best.details?.brand ?? "Brand not listed"}</p>
                 <h2>{best.title}</h2>
                 <div><span className="price">{inr(best.price)}</span> <span className="store">on {storeName(best.store)}</span></div>
+                <Spec o={best} />
                 <p className="why">{best.why}</p>
                 <a className="buy" href={best.link} target="_blank" rel="noopener noreferrer">View on {storeName(best.store)}</a>
                 <div className="meter">
@@ -188,7 +213,7 @@ export default function Home() {
               <div className="stores">
                 {Object.values(res.bestPerStore).map((s: Scored) => (
                   <a key={s.store} className="sc" href={s.link} target="_blank" rel="noopener noreferrer">
-                    <span>{storeName(s.store)}</span><b>{inr(s.price)}</b>
+                    <span>{storeName(s.store)} · {s.details?.brand ?? "brand not listed"}</span><b>{inr(s.price)}</b>
                     <span>{s.rating ? `${s.rating}★ · ${(s.reviews ?? 0).toLocaleString("en-IN")} reviews` : "no ratings"} · score {s.score}</span>
                   </a>
                 ))}
@@ -213,13 +238,15 @@ export default function Home() {
           {res && res.results.length > 1 && (
             <section>
               <h3>All {res.results.length} results, best value first</h3>
+              {res.hiddenByBrand ? <p className="searched">Showing the best 3 from each brand; {res.hiddenByBrand} more listing{res.hiddenByBrand > 1 ? "s" : ""} from the same brands left out.</p> : null}
               <ol className="list">
                 {res.results.map((o) => (
                   <li key={o.link} className="row">
                     <Pic src={o.image} alt={o.title} label={storeName(o.store)} />
                     <div>
-                      <a className="t" href={o.link} target="_blank" rel="noopener noreferrer">{o.title}</a>
-                      <div className="s">{storeName(o.store)} · {o.why}</div>
+                      <a className="t" href={o.link} target="_blank" rel="noopener noreferrer"><Title o={o} /></a>
+                      <Spec o={o} />
+                      <div className="s">{o.why}</div>
                     </div>
                     <div className="r"><b>{inr(o.price)}</b><span className="score" title="Value score out of 100">{o.score}</span></div>
                   </li>
@@ -230,7 +257,7 @@ export default function Home() {
           )}
         </div>
       </main>
-      <footer className="band"><div className="wrap">Prices and ratings come from Google Shopping listings and can change; check the store before you buy.</div></footer>
+      <footer className="band"><div className="wrap">Titles, prices and ratings are shown as listed on Google Shopping and can change or be shortened there; check the store page before you buy.</div></footer>
     </>
   );
 }
