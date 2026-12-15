@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { search } from "@/lib/agent";
+import { SetupError, search } from "@/lib/agent";
 import { asAudience } from "@/lib/audience";
 
 export const runtime = "nodejs";
@@ -18,6 +18,6 @@ export async function POST(req: Request) {
     });
     return NextResponse.json(result);
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 502 });
+    return NextResponse.json({ error: (e as Error).message }, { status: e instanceof SetupError ? 503 : 502 });
   }
 }

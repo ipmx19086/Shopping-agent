@@ -7,6 +7,7 @@ export type Offer = {
   reviews: number | null;
   link: string;
   image: string | null;
+  details?: import("./details.ts").Details;
 };
 
 export type Scored = Offer & {
@@ -26,5 +27,6 @@ export type SearchResult = {
   lookalikes?: Offer[];
   photo?: { query: string; details: string[] };
   note?: string;
+  hiddenByBrand?: number;   // listings left out so one brand can't fill the list
   searchesUsed: number;
 };

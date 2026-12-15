@@ -4,7 +4,9 @@ Tell it what you want ("red tank top") or show it a photo. It searches Amazon,
 Flipkart, Myntra and Ajio (plus Meesho, Nykaa Fashion and Tata CLiQ if you
 turn them on), then ranks every listing by **value**: trusted quality per rupee.
 
-Runs free. With no keys it starts in demo mode with sample listings.
+Runs free on live data only. If a key is missing, the app names it instead of
+showing anything made up. Open `/api/status` on the site to see which keys the
+deployment can see (yes/no only).
 
 ## How the best pick is chosen
 
@@ -32,6 +34,15 @@ Runs free. With no keys it starts in demo mode with sample listings.
 
 Set one search key. Free allowances change; check each site.
 
+## Every listing is described the same way
+
+Brand · Item · Fabric · Gender · Size · Site, taken only from the store's own
+title (rules in `lib/details.ts`; Gemini helps pick the words out, and each
+answer is kept only if the title really says it). The title itself is shown
+word for word. Search listings rarely state a size, so Size usually reads
+"pick on site". Each brand shows at most 3 listings so one brand can't fill
+the list.
+
 ## Why not the stores' own APIs?
 
 - **Myntra, Ajio:** no public product API.
@@ -46,7 +57,7 @@ and call it from `lib/agent.ts`.
 
 ```bash
 npm install
-cp .env.example .env.local   # add keys, or leave empty for demo mode
+cp .env.example .env.local   # add keys (or DEMO_MODE=1 to try it without keys)
 npm run dev                  # http://localhost:3000
 npm test                     # ranking tests
 ```

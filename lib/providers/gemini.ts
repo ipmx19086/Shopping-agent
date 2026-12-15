@@ -29,3 +29,28 @@ export async function readPhoto(base64: string, mime: string, audience: Audience
   if (!json.query) throw new Error("Gemini could not identify a clothing item in the photo");
   return { query: String(json.query), details: (json.details ?? []).map(String).filter(Boolean) };
 }
+
+// Pick brand, item, fabric, gender and size out of listing titles, in one call.
+// Answers are checked against each title in lib/details.ts before use.
+export async function readTitles(titles: string[]): Promise<Record<string, unknown>[]> {
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const prompt = `For each numbered product title from an Indian shopping site, copy out these fields using ONLY words that appear in that title (null if the title doesn't say it; never guess):
+brand, item (the product type, e.g. "tank top"), fabric (e.g. "cotton", "ribbed"), gender ("Women", "Men", "Girls", "Boys", "Kids" or "Unisex"), size (only if a size is written in the title).
+Reply with a JSON array, one object per title, in the same order.
+
+${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`;
+  const data = await getJSON(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0 },
+      }),
+    },
+  );
+  const text: string = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "[]";
+  const arr = JSON.parse(text.replace(/^```(json)?|```$/g, "").trim());
+  return Array.isArray(arr) ? arr : [];
+}
