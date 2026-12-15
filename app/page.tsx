@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { STORES, storeName } from "@/lib/stores";
 import type { Offer, Scored, SearchResult } from "@/lib/types";
+import { AUDIENCES, asAudience, type Audience } from "@/lib/audience";
 
 const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
 const EXAMPLES = ["red tank top", "white linen shirt men", "black block heels", "denim jacket women"];
@@ -20,6 +21,7 @@ export default function Home() {
   const [stores, setStores] = useState<string[]>(STORES.filter((s) => s.default).map((s) => s.id));
   const [maxPrice, setMaxPrice] = useState("");
   const [minRating, setMinRating] = useState("");
+  const [audience, setAudience] = useState<Audience>("any");
   const [deep, setDeep] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -33,11 +35,12 @@ export default function Home() {
       if (Array.isArray(s.stores) && s.stores.length) setStores(s.stores);
       if (s.maxPrice) setMaxPrice(s.maxPrice);
       if (s.minRating) setMinRating(s.minRating);
+      if (s.audience) setAudience(asAudience(s.audience));
     } catch {}
   }, []);
   useEffect(() => {
-    try { localStorage.setItem("sa-prefs", JSON.stringify({ stores, maxPrice, minRating })); } catch {}
-  }, [stores, maxPrice, minRating]);
+    try { localStorage.setItem("sa-prefs", JSON.stringify({ stores, maxPrice, minRating, audience })); } catch {}
+  }, [stores, maxPrice, minRating, audience]);
 
   const toggle = (id: string) => setStores((s) => (s.includes(id) ? (s.length > 1 ? s.filter((x) => x !== id) : s) : [...s, id]));
 
@@ -56,7 +59,7 @@ export default function Home() {
         const text = (q ?? query).trim();
         if (!text) { setErr("Type what you're looking for, like “red tank top”."); return; }
         if (q) setQuery(q);
-        r = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: text, stores, maxPrice, minRating, deep }) });
+        r = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: text, stores, maxPrice, minRating, deep, audience }) });
       } else {
         if (!file && !imageUrl.trim()) { setErr("Add a photo, or paste a link to one."); return; }
         const fd = new FormData();
@@ -65,6 +68,7 @@ export default function Home() {
         fd.append("stores", stores.join(","));
         fd.append("maxPrice", maxPrice);
         fd.append("minRating", minRating);
+        fd.append("audience", audience);
         r = await fetch("/api/photo", { method: "POST", body: fd });
       }
       const data = await r.json();
@@ -104,6 +108,12 @@ export default function Home() {
             )}
             <button className="go" disabled={busy}>{busy ? "Searching…" : "Find the best"}</button>
           </form>
+          <div className="opts" role="group" aria-label="Shopping for">
+            <span className="for">For</span>
+            {AUDIENCES.map((a) => (
+              <button key={a.id} type="button" className="chip" aria-pressed={audience === a.id} onClick={() => setAudience(a.id)}>{a.label}</button>
+            ))}
+          </div>
           <div className="opts">
             {STORES.map((s) => (
               <button key={s.id} type="button" className="chip" aria-pressed={stores.includes(s.id)} onClick={() => toggle(s.id)}>{s.name}</button>
@@ -149,6 +159,8 @@ export default function Home() {
               <b>I saw:</b>{res.photo.details.map((d) => <span key={d}>{d}</span>)}<b>Searched for “{res.photo.query}”</b>
             </div>
           )}
+
+          {res && !res.photo && res.query && <p className="searched">Searched for “{res.query}”</p>}
 
           {res && !best && <p className="note">Nothing matched. Try fewer words, more stores or a higher max price.</p>}
 

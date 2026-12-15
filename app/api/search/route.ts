@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { search } from "@/lib/agent";
+import { asAudience } from "@/lib/audience";
 
 export const runtime = "nodejs";
 
@@ -13,6 +14,7 @@ export async function POST(req: Request) {
       maxPrice: Number(b.maxPrice) || undefined,
       minRating: Number(b.minRating) || undefined,
       deep: Boolean(b.deep),
+      audience: asAudience(b.audience),
     });
     return NextResponse.json(result);
   } catch (e) {
