@@ -128,11 +128,16 @@ export function fromTitle(title: string): Details {
 }
 
 // Accept a value from the AI only if the title really says it.
+// True when every word is a style, colour or fit word ("Baggy", "High Waist").
+export function isStyleWords(v: string): boolean {
+  return v.trim().toLowerCase().split(/\s+/).every((w) => NOT_BRAND.has(w.replace(/['’]s$/, "")));
+}
+
 export function checked(title: string, ai: Partial<Details>, rules: Details): Details {
   const inTitle = (v: unknown) => typeof v === "string" && v.trim().length > 1 && word(v.trim()).test(title);
   const g = typeof ai.gender === "string" ? GENDER.find(([, label]) => label.toLowerCase() === ai.gender!.toLowerCase()) : undefined;
   return {
-    brand: inTitle(ai.brand) && !ai.brand!.trim().toLowerCase().split(/\s+/).every((w) => NOT_BRAND.has(w.replace(/['’]s$/, ""))) ? (title.match(word(ai.brand!.trim()))![0].replace(/^[^a-z0-9]|[^a-z0-9.']$/gi, "")) : rules.brand,
+    brand: inTitle(ai.brand) && !isStyleWords(ai.brand!) ? (title.match(word(ai.brand!.trim()))![0].replace(/^[^a-z0-9]|[^a-z0-9.']$/gi, "")) : rules.brand,
     item: inTitle(ai.item) && ITEMS.some((i) => new RegExp(`(^|[^a-z0-9])${esc(i)}e?s?($|[^a-z0-9])`, "i").test(ai.item!)) ? titleCase(ai.item!.trim().toLowerCase()) : rules.item,
     fabric: inTitle(ai.fabric) ? titleCase(ai.fabric!.trim().toLowerCase()) : rules.fabric,
     gender: g && g[0].test(title) ? g[1] : rules.gender,

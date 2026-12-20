@@ -2,6 +2,7 @@
 import type { Offer } from "../types.ts";
 import { storeOf } from "../stores.ts";
 import { getJSON, num, parsePrice } from "./util.ts";
+import { isStyleWords } from "../details.ts";
 
 const get = (params: Record<string, string>) =>
   getJSON("https://serpapi.com/search.json?" + new URLSearchParams({ ...params, api_key: process.env.SERPAPI_API_KEY! }));
@@ -46,6 +47,30 @@ export const lastSample: Record<string, unknown> = {};
 const trim = (v: any, d = 0): any =>
   typeof v === "string" ? v.slice(0, 80) : Array.isArray(v) ? v.slice(0, 2).map((x) => trim(x, d + 1)) : v && typeof v === "object" && d < 3 ? Object.fromEntries(Object.entries(v).slice(0, 30).map(([k, x]) => [k, trim(x, d + 1)])) : v;
 
+// The brand at the start of a store's product URL, which the search title
+// often leaves out: amazon.in/VESTRO-VOGUE-Crop-Red-…/dp/…, flipkart.com/prime-love-casual-…/p/…
+// Leading URL words that aren't in the title are the brand.
+const GENERIC = /^(women|womens|woman|men|mens|man|girls?|boys?|kids?|unisex|ladies|new|latest|stylish|premium|casual|combo|pack)$/i;
+export function urlBrand(link: string, title: string): string | null {
+  let slug: string;
+  try {
+    slug = new URL(link).pathname.split("/").filter(Boolean)[0] ?? "";
+  } catch {
+    return null;
+  }
+  if (!slug || /^(dp|p|s|gp)$/.test(slug)) return null;
+  const inTitle = new Set(title.toLowerCase().replace(/['’]s\b/g, "").split(/[^a-z0-9]+/).filter(Boolean));
+  const out: string[] = [];
+  for (const w of decodeURIComponent(slug).split("-")) {
+    const lw = w.toLowerCase().replace(/['’]s$/, "");
+    if (!w || inTitle.has(lw) || GENERIC.test(lw) || isStyleWords(lw) || out.length === 3) break;
+    out.push(w);
+  }
+  if (!out.length) return null;
+  const b = out.join(" ");
+  return b === b.toLowerCase() ? b.replace(/\b[a-z]/g, (c) => c.toUpperCase()) : b;
+}
+
 // The store's own brand field, cleaned: "Amazon Brand - INKAST" → "INKAST";
 // placeholders such as "Generic" mean no brand is listed.
 export function storeBrand(v: unknown): string | null {
@@ -68,6 +93,7 @@ function direct(r: any, store: "amazon" | "flipkart", storeName: string): Offer 
     rating: num(pick(r, "rating.value", "rating.average", "rating.rating", "rating", "average_rating", "stars", "ratings.rating", "ratings.average", "ratings_and_reviews.rating")),
     reviews: num(pick(r, "reviews", "reviews_count", "ratings_count", "ratings_total", "rating_count", "rating.count", "rating.total", "rating.ratings", "rating.reviews", "ratings.count", "ratings_and_reviews.ratings", "ratings_and_reviews.count")),
     storeBrand: storeBrand(r.brand),
+    urlBrand: urlBrand(String(link), String(title)),
     storeSize: typeof r.size === "string" && r.size.trim() ? r.size.trim() : null,
     mrp: num(pick(r, "extracted_old_price", "old_price")),
     link: String(link),
