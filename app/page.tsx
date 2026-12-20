@@ -5,6 +5,8 @@ import type { Offer, Scored, SearchResult } from "@/lib/types";
 import { AUDIENCES, asAudience, type Audience } from "@/lib/audience";
 
 const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
+// Where a listing is sold: one of our stores, or a brand's own store.
+const site = (o: Offer) => (o.store === "other" ? o.storeName || "brand store" : storeName(o.store));
 const EXAMPLES = ["red tank top", "white linen shirt men", "black block heels", "denim jacket women"];
 
 // Same six fields, same order, on every listing. Values come only from the
@@ -12,7 +14,7 @@ const EXAMPLES = ["red tank top", "white linen shirt men", "black block heels", 
 function Spec({ o }: { o: Offer }) {
   const d = o.details;
   const rows: [string, string | null | undefined][] = [
-    ["Brand", d?.brand], ["Item", d?.item], ["Fabric", d?.fabric], ["Gender", d?.gender], ["Size", d?.size], ["Site", storeName(o.store)],
+    ["Brand", d?.brand], ["Item", d?.item], ["Fabric", d?.fabric], ["Gender", d?.gender], ["Size", d?.size], ["Site", site(o)],
   ];
   return (
     <dl className="spec">
@@ -211,10 +213,10 @@ export default function Home() {
                 <span className="pill">Best value · {best.score}/100</span>
                 <p className="brand">{best.details?.brand ?? "Brand not listed"}</p>
                 <h2>{best.title}</h2>
-                <div><Price o={best} big /> <span className="store">on {storeName(best.store)}</span></div>
+                <div><Price o={best} big /> <span className="store">on {site(best)}</span></div>
                 <Spec o={best} />
                 <p className="why">{best.why}</p>
-                <a className="buy" href={best.link} target="_blank" rel="noopener noreferrer">{best.linkKind === "store-search" ? "Find on" : "View on"} {storeName(best.store)}</a>
+                <a className="buy" href={best.link} target="_blank" rel="noopener noreferrer">{best.linkKind === "store-search" ? "Find on" : "View on"} {site(best)}</a>
                 <div className="meter">
                   {[["Quality", best.quality], ["Price", best.priceScore], ["Value", best.score]].map(([k, v]) => (
                     <div className="m" key={k as string}><span>{k}</span><span className="tr"><i style={{ width: `${v}%` }} /></span><b>{v}</b></div>
@@ -230,7 +232,7 @@ export default function Home() {
               <div className="stores">
                 {Object.values(res.bestPerStore).map((s: Scored) => (
                   <a key={s.store} className="sc" href={s.link} target="_blank" rel="noopener noreferrer">
-                    <span>{storeName(s.store)} · {s.details?.brand ?? "brand not listed"}</span><Price o={s} />
+                    <span>{site(s)} · {s.details?.brand ?? "brand not listed"}</span><Price o={s} />
                     <span>{s.rating ? `${s.rating}★ · ${(s.reviews ?? 0).toLocaleString("en-IN")} reviews` : "no ratings"} · score {s.score}</span>
                   </a>
                 ))}
@@ -255,11 +257,12 @@ export default function Home() {
           {res && res.results.length > 1 && (
             <section>
               <h3>All {res.results.length} results, best value first</h3>
+              {res.brand ? <p className="searched">Showing only <b>{res.brand}</b> listings, because your search names that brand.</p> : null}
               {res.hiddenByBrand ? <p className="searched">Showing the best 3 from each brand; {res.hiddenByBrand} more listing{res.hiddenByBrand > 1 ? "s" : ""} from the same brands left out.</p> : null}
               <ol className="list">
                 {res.results.map((o) => (
                   <li key={o.link} className="row">
-                    <Pic src={o.image} alt={o.title} label={storeName(o.store)} />
+                    <Pic src={o.image} alt={o.title} label={site(o)} />
                     <div>
                       <a className="t" href={o.link} target="_blank" rel="noopener noreferrer"><Title o={o} /></a>
                       <Spec o={o} />
