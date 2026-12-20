@@ -6,7 +6,7 @@ import { bestPerStore, rank } from "./rank.ts";
 import * as serper from "./providers/serper.ts";
 import * as serpapi from "./providers/serpapi.ts";
 import { type Audience, fits, withAudience } from "./audience.ts";
-import { checked, isStyleWords, fromTitle, withoutSize } from "./details.ts";
+import { askedBrand, checked, isBrand, isStyleWords, fromTitle, withoutSize } from "./details.ts";
 import { readTitles } from "./providers/gemini.ts";
 import type { Scored } from "./types.ts";
 
@@ -16,7 +16,7 @@ export const PER_BRAND = 3;
 const readBefore = new Map<string, Record<string, unknown>>();
 
 // Uniform details for each listing, taken only from its own title.
-async function describe(list: Scored[]): Promise<string> {
+async function describe(list: Scored[], brand: string | null = null): Promise<string> {
   const rules = list.map((o) => fromTitle(o.title));
   let how = "title rules";
   const fresh = [...new Set(list.slice(0, 40).map((o) => o.title))].filter((t) => !readBefore.has(t));
@@ -41,6 +41,9 @@ async function describe(list: Scored[]): Promise<string> {
     // when the title names no brand and the words aren't style words.
     if (o.storeBrand) d.brand = o.storeBrand;
     else if (!d.brand && o.urlBrand && !isStyleWords(o.urlBrand)) d.brand = o.urlBrand;
+    // The brand the shopper asked for, spelled the usual way, when the listing
+    // is from it ("Very Sexy Bombshell … Victoria's Secret" → Victoria's Secret).
+    if (brand && isBrand({ title: o.title, storeName: o.storeName, brand: d.brand }, brand)) d.brand = brand;
     if (o.storeSize && !d.size) d.size = o.storeSize;
     if (o.sizes && o.sizes.length > 1) d.size = o.sizes.join(", ");
     o.details = d;
@@ -169,13 +172,39 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
   const seen = new Set<string>();
   offers = offers.filter((o) => o.link && !seen.has(o.link) && seen.add(o.link));
 
-  const atStores = offers.filter((o) => stores.includes(o.store));
-  const forAudience = mergeSizes(atStores.filter((o) => fits(o.title, audience)));
+  // A brand named in the search ("victoria secret bra") narrows the results
+  // to that brand, and the brand's own store counts as a chosen store.
+  const seenBrands = new Map<string, { name: string; count: number; ownStore?: boolean }>();
+  const note1 = (name: string | null | undefined, ownStore = false) => {
+    if (!name) return;
+    const k = name.toLowerCase();
+    const c = seenBrands.get(k) ?? { name, count: 0, ownStore };
+    c.count++;
+    c.ownStore ||= ownStore;
+    seenBrands.set(k, c);
+  };
+  for (const o of offers) {
+    note1(o.storeBrand ?? fromTitle(o.title).brand);
+    if (o.store === "other") note1(o.storeName, true);
+  }
+  const brand = askedBrand(typed, [...seenBrands.values()]);
+  const ownStore = (o: Offer) => !!brand && o.store === "other" && isBrand({ title: "", storeName: o.storeName }, brand);
+
+  const atStores = offers.filter((o) => stores.includes(o.store) || ownStore(o));
+  let pool = atStores.filter((o) => fits(o.title, audience));
+  let brandNote = "";
+  if (brand) {
+    const only = pool.filter((o) => isBrand({ title: o.title, storeName: o.storeName, brand: o.storeBrand ?? fromTitle(o.title).brand }, brand));
+    if (only.length) pool = only;
+    else brandNote = `No ${brand} listings came back from the stores searched, so these are similar items from other brands.`;
+  }
+  const forAudience = mergeSizes(pool);
   const otherStores: Record<string, number> = {};
-  for (const o of offers) if (!stores.includes(o.store)) otherStores[o.storeName || "unknown"] = (otherStores[o.storeName || "unknown"] ?? 0) + 1;
+  for (const o of offers) if (!stores.includes(o.store) && !ownStore(o)) otherStores[o.storeName || "unknown"] = (otherStores[o.storeName || "unknown"] ?? 0) + 1;
   const ranked = rank(forAudience, opts);
-  const how = await describe(ranked);
-  const { shown: results, hidden } = spread(ranked);
+  const how = await describe(ranked, brand && !brandNote ? brand : null);
+  // One brand asked for: show all of its listings, not just the best 3.
+  const { shown: results, hidden } = brand && !brandNote ? { shown: ranked, hidden: 0 } : spread(ranked);
   const missing = stores.filter((id) => !results.some((r) => r.store === id)).map(storeName);
   return {
     query,
@@ -185,8 +214,10 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
     bestPerStore: bestPerStore(results),
     searchesUsed: used,
     hiddenByBrand: hidden,
+    brand: brand && !brandNote ? brand : undefined,
     stats: { found: offers.length, atChosenStores: atStores.length, forAudience: forAudience.length, otherStores, details: how, sources, rawSample: p === "serpapi" ? serpapi.lastSample : undefined },
     note: [
+      brandNote,
       missing.length ? `No listings found on ${missing.join(", ")} for this search.` : "",
     ].filter(Boolean).join(" "),
   };

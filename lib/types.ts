@@ -35,6 +35,7 @@ export type SearchResult = {
   lookalikes?: Offer[];
   photo?: { query: string; details: string[] };
   note?: string;
+  brand?: string; // the brand named in the search; results are only that brand
   hiddenByBrand?: number;
   stats?: { found: number; atChosenStores: number; forAudience: number; otherStores: Record<string, number>; details: string; sources?: Record<string, string>; rawSample?: Record<string, unknown> };   // listings left out so one brand can't fill the list
   searchesUsed: number;

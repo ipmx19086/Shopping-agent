@@ -14,6 +14,7 @@ export type Details = {
 };
 
 const BRANDS = [
+  "Victoria's Secret", "Enamor", "Triumph", "Wacoal", "Amante", "Nykd",
   "Allen Solly", "American Eagle", "AND", "Aeropostale", "Biba", "Bewakoof", "Campus Sutra", "DressBerry",
   "FabAlley", "Fig", "Forever 21", "GAP", "H&M", "Here&Now", "HRX", "Indya", "Jack & Jones", "Jockey",
   "Levi's", "Libas", "Louis Philippe", "Marks & Spencer", "Max", "Mango", "Mast & Harbour", "Nike",
@@ -42,7 +43,7 @@ solid printed striped checked self design ribbed slim regular relaxed oversized 
 round square v neck halter crop racerback casual formal basic classic premium pack set of new trendy stylish latest party
 cotton linen polyester rayon viscose modal tencel lyocell silk denim knit jersey for with and the in a by
 combo stylish sleeveless shirt shirts top tops tee baggy skinny bootcut flared wide leg high low mid waist rise
-straight loose tapered cropped boyfriend mom vintage everyday stretchable`.split(/\s+/));
+straight loose tapered cropped boyfriend mom vintage everyday stretchable winter summer sexy lace push up padded wired`.split(/\s+/));
 const SIZE_TOKEN = /^(?:xx?s|s|m|l|xx?l|[2-5]xl|free size|\d{1,2}\s*-\s*\d{1,2}\s*(?:years?|yrs?|months?|m|y)|uk\s*\d{1,2}|\d{2})$/i;
 const STORE_WORDS = /^(amazon|flipkart|myntra|ajio|meesho|nykaa|tata)$/i;
 
@@ -157,4 +158,40 @@ export function withoutSize(title: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+// Brand names compared loosely: "Victoria's Secret", "victoria secret" and
+// "Victorias Secret" are the same; "&" and "and" too.
+export function brandKey(v: string): string {
+  return v.toLowerCase().replace(/['’`]/g, "").replace(/&/g, " and ")
+    .split(/[^a-z0-9]+/).filter(Boolean)
+    .map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w)).join(" ");
+}
+
+const hasKey = (text: string, key: string) => ` ${brandKey(text)} `.includes(` ${key} `);
+
+// The brand the shopper typed, if any. Candidates are known brands plus the
+// brands of the listings that came back; a listing brand counts only if it
+// isn't a style word and appears on 2+ listings or is a store's own name.
+export function askedBrand(query: string, seen: { name: string; count: number; ownStore?: boolean }[]): string | null {
+  // Stores' own spelling first ("KOTTY"), then the known list ("Kotty").
+  const cands = [...seen.filter((c) => c.ownStore || c.count >= 2).sort((a, b) => b.count - a.count), ...BRANDS.map((name) => ({ name, count: 0 }))];
+  let best: string | null = null;
+  let bestLen = 0;
+  for (const c of cands) {
+    const key = brandKey(c.name);
+    if (key.length < 3 || isStyleWords(c.name) || ITEMS.includes(key) || FABRICS.includes(key)) continue;
+    if (hasKey(query, key) && key.length > bestLen) {
+      best = c.name;
+      bestLen = key.length;
+    }
+  }
+  return best;
+}
+
+// Whether a listing is from the asked brand: its brand, its title or the
+// store selling it names that brand.
+export function isBrand(o: { title: string; storeName?: string; brand?: string | null }, brand: string): boolean {
+  const key = brandKey(brand);
+  return [o.brand ?? "", o.title, o.storeName ?? ""].some((t) => t && hasKey(t, key));
 }
