@@ -200,7 +200,7 @@ export default function Home() {
                 <div><span className="price">{inr(best.price)}</span> <span className="store">on {storeName(best.store)}</span></div>
                 <Spec o={best} />
                 <p className="why">{best.why}</p>
-                <a className="buy" href={best.link} target="_blank" rel="noopener noreferrer">View on {storeName(best.store)}</a>
+                <a className="buy" href={best.link} target="_blank" rel="noopener noreferrer">{best.linkKind === "store-search" ? "Find on" : "View on"} {storeName(best.store)}</a>
                 <div className="meter">
                   {[["Quality", best.quality], ["Price", best.priceScore], ["Value", best.score]].map(([k, v]) => (
                     <div className="m" key={k as string}><span>{k}</span><span className="tr"><i style={{ width: `${v}%` }} /></span><b>{v}</b></div>
@@ -260,7 +260,7 @@ export default function Home() {
           )}
         </div>
       </main>
-      <footer className="band"><div className="wrap">Titles, prices and ratings are shown as listed on Google Shopping and can change or be shortened there; check the store page before you buy.</div></footer>
+      <footer className="band"><div className="wrap">Amazon and Flipkart listings come straight from those stores: their own titles, prices and product pages. Other stores' listings come from Google Shopping; their buttons open the store's search for that exact title. Prices change, so check the store before you buy.</div></footer>
     </>
   );
 }

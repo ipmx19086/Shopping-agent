@@ -10,6 +10,19 @@ export const STORES: Store[] = [
   { id: "tatacliq", name: "Tata CLiQ", match: /tata\s*cliq|tatacliq/i, default: false },
 ];
 
+// The store's own search page, for listings that only came with a Google link.
+const SEARCH: Record<string, (t: string) => string> = {
+  myntra: (t) => `https://www.myntra.com/${encodeURIComponent(t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""))}?rawQuery=${encodeURIComponent(t)}`,
+  ajio: (t) => `https://www.ajio.com/search/?text=${encodeURIComponent(t)}`,
+  amazon: (t) => `https://www.amazon.in/s?k=${encodeURIComponent(t)}`,
+  flipkart: (t) => `https://www.flipkart.com/search?q=${encodeURIComponent(t)}`,
+  meesho: (t) => `https://www.meesho.com/search?q=${encodeURIComponent(t)}`,
+  nykaa: (t) => `https://www.nykaafashion.com/catalogsearch/result/?q=${encodeURIComponent(t)}`,
+  tatacliq: (t) => `https://www.tatacliq.com/search/?searchCategory=all&text=${encodeURIComponent(t)}`,
+};
+
+export const storeSearch = (store: string, title: string) => SEARCH[store]?.(title) ?? null;
+
 export function storeOf(source: string): string {
   return STORES.find((s) => s.match.test(source))?.id ?? "other";
 }

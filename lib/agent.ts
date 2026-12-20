@@ -1,7 +1,7 @@
 // The shopping agent: search the stores, keep the ones the shopper picked,
 // and rank everything by value (trusted rating per rupee).
 import type { Offer, SearchResult } from "./types.ts";
-import { STORES, storeName } from "./stores.ts";
+import { STORES, storeName, storeSearch } from "./stores.ts";
 import { bestPerStore, rank } from "./rank.ts";
 import * as serper from "./providers/serper.ts";
 import * as serpapi from "./providers/serpapi.ts";
@@ -80,12 +80,11 @@ export function provider(): Provider {
 const CACHE = new Map<string, { at: number; offers: Offer[] }>();
 const HOUR = 3600_000;
 
-async function shop(q: string, p: Provider): Promise<Offer[]> {
-  const key = `${p}:${q.toLowerCase().trim()}`;
+async function cached(key: string, run: () => Promise<Offer[]>, p: Provider): Promise<Offer[]> {
   const hit = CACHE.get(key);
   if (hit && Date.now() - hit.at < HOUR) return hit.offers;
   try {
-    const offers = p === "serper" ? await serper.shopping(q) : await serpapi.shopping(q);
+    const offers = await run();
     if (CACHE.size > 500) CACHE.clear();
     CACHE.set(key, { at: Date.now(), offers });
     return offers;
@@ -97,6 +96,13 @@ async function shop(q: string, p: Provider): Promise<Offer[]> {
   }
 }
 
+const norm = (q: string) => q.toLowerCase().trim();
+const shop = (q: string, p: Provider) => cached(`${p}:google:${norm(q)}`, () => (p === "serper" ? serper.shopping(q) : serpapi.shopping(q)), p);
+
+// Stores searched directly (their own titles and product links) when SerpApi
+// is the provider. One search each, only for stores the shopper picked.
+const DIRECT: Record<string, (q: string) => Promise<Offer[]>> = { amazon: serpapi.amazon, flipkart: serpapi.flipkart };
+
 export type SearchOpts = { stores?: string[]; maxPrice?: number; minRating?: number; deep?: boolean; audience?: Audience };
 
 export async function search(typed: string, opts: SearchOpts = {}): Promise<SearchResult> {
@@ -104,8 +110,36 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
   const audience = opts.audience ?? "any";
   const query = withAudience(typed, audience);
   const stores = opts.stores?.length ? opts.stores : STORES.filter((s) => s.default).map((s) => s.id);
-  let used = 1;
-  let offers = await shop(query, p);
+  const direct = p === "serpapi" ? stores.filter((id) => DIRECT[id]) : [];
+  const sources: Record<string, string> = {};
+  const [google, ...directRuns] = await Promise.allSettled([
+    shop(query, p),
+    ...direct.map((id) => cached(`serpapi:${id}:${norm(query)}`, () => DIRECT[id](query), p)),
+  ]);
+  if (google.status === "rejected") throw google.reason; // key or allowance problems surface here
+  let used = 1 + direct.length;
+  sources.google = `${google.value.length} listings`;
+  // Keep Google's listing for a store only when its direct search gave nothing.
+  const covered = new Set<string>();
+  let offers: Offer[] = [];
+  direct.forEach((id, i) => {
+    const r = directRuns[i];
+    if (r.status === "fulfilled" && r.value.length) {
+      covered.add(id);
+      offers = offers.concat(r.value);
+      sources[id] = `${r.value.length} listings (direct)`;
+    } else {
+      sources[id] = r.status === "rejected" ? `direct search failed: ${String((r.reason as Error)?.message ?? r.reason).slice(0, 140)}` : "direct search found nothing";
+    }
+  });
+  offers = offers.concat(
+    google.value
+      .filter((o) => !covered.has(o.store))
+      .map((o) => {
+        const s = storeSearch(o.store, o.title);
+        return s ? { ...o, link: s, linkKind: "store-search" as const } : o;
+      }),
+  );
 
   // Google Shopping leans toward big sellers. If a chosen store came back thin,
   // ask again with the store's name in the query (one extra search per store).
@@ -136,7 +170,7 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
     bestPerStore: bestPerStore(results),
     searchesUsed: used,
     hiddenByBrand: hidden,
-    stats: { found: offers.length, atChosenStores: atStores.length, forAudience: forAudience.length, otherStores, details: how },
+    stats: { found: offers.length, atChosenStores: atStores.length, forAudience: forAudience.length, otherStores, details: how, sources },
     note: [
       missing.length ? `No listings found on ${missing.join(", ")} for this search.` : "",
     ].filter(Boolean).join(" "),

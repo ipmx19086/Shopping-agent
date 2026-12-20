@@ -8,6 +8,19 @@ Runs free on live data only. If a key is missing, the app names it instead of
 showing anything made up. Open `/api/status` on the site to see which keys the
 deployment can see (yes/no only).
 
+## Where listings come from
+
+| Store | Source | Title | Button opens |
+| --- | --- | --- | --- |
+| Amazon | SerpApi Amazon search (amazon.in) | the store's own | the product page |
+| Flipkart | SerpApi Flipkart search | the store's own | the product page |
+| Myntra, Ajio, others | Google Shopping | from the store's product feed | the store's search for that exact title |
+
+With SerpApi a query costs one search per direct store plus one for Google
+Shopping (3 with the default stores). Repeat searches within an hour are free.
+If a direct search fails, that store's Google Shopping listings are used.
+With only a Serper key, everything comes from Google Shopping.
+
 ## How the best pick is chosen
 
 1. **Search:** one Google Shopping search for India, kept to the stores you chose.
