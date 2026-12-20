@@ -1,8 +1,19 @@
 // Cases taken from real Amazon, Flipkart, Myntra and Ajio results.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { storeBrand } from "../lib/providers/serpapi.ts";
+import { storeBrand, urlBrand } from "../lib/providers/serpapi.ts";
 import { fromTitle } from "../lib/details.ts";
+
+test("brand from the store's product URL when the title leaves it out", () => {
+  assert.equal(urlBrand("https://www.amazon.in/VESTRO-VOGUE-Crop-Red-Breathable/dp/B0X", "Women's Crop Tank Top | Soft Breathable Cotton Blend"), "VESTRO VOGUE");
+  assert.equal(urlBrand("https://www.amazon.in/Thomas-Scott-Casual-Cutaway-Collar/dp/B0X", "Men's | Solid | Half Sleeve | Slim Fit | Casual Shirt"), "Thomas Scott");
+  assert.equal(urlBrand("https://www.flipkart.com/prime-love-casual-solid-women-red-top/p/itm76", "Casual Sleeveless Solid Women Red Top"), "Prime Love");
+});
+
+test("style words in the URL are not brands", () => {
+  assert.equal(urlBrand("https://www.amazon.in/Baggy-Women-Waist-Trendy/dp/B0X", "Jeans for Women | Wide Leg"), null);
+  assert.equal(urlBrand("https://www.amazon.in/Rajeev-Enterprise-Everyday-Straight/dp/B0X", "Cotton Straight Fit Jeans for Women"), "Rajeev Enterprise");
+});
 
 test("store brand field is cleaned", () => {
   assert.equal(storeBrand("Amazon Brand - INKAST"), "INKAST");

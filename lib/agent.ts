@@ -6,7 +6,7 @@ import { bestPerStore, rank } from "./rank.ts";
 import * as serper from "./providers/serper.ts";
 import * as serpapi from "./providers/serpapi.ts";
 import { type Audience, fits, withAudience } from "./audience.ts";
-import { checked, fromTitle, withoutSize } from "./details.ts";
+import { checked, isStyleWords, fromTitle, withoutSize } from "./details.ts";
 import { readTitles } from "./providers/gemini.ts";
 import type { Scored } from "./types.ts";
 
@@ -37,7 +37,10 @@ async function describe(list: Scored[]): Promise<string> {
     const d = a ? checked(o.title, a as any, rules[i]) : rules[i];
     // The store's own brand field wins over anything read from the title.
     // Without it the brand comes only from the title, or shows "not listed".
+    // Next, the brand at the start of the store's own product URL, used only
+    // when the title names no brand and the words aren't style words.
     if (o.storeBrand) d.brand = o.storeBrand;
+    else if (!d.brand && o.urlBrand && !isStyleWords(o.urlBrand)) d.brand = o.urlBrand;
     if (o.storeSize && !d.size) d.size = o.storeSize;
     if (o.sizes && o.sizes.length > 1) d.size = o.sizes.join(", ");
     o.details = d;
