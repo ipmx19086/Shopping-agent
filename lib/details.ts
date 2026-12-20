@@ -92,8 +92,9 @@ const SIZE = /\b(?:size[:\s]*)?((?:xx?s|s|m|l|xx?l|[2-5]xl)(?:\s*[-/,]\s*(?:xx?s
 
 function sizeOf(title: string): string | null {
   // Single letters are only sizes when clearly marked: "Size M", "(M)", "(Red, L)".
-  const said = title.match(/\bsize[:\s]*([a-z0-9/ -]{1,12}?)(?=[,)|]|$|\s{2})/i);
-  if (said) return said[1].trim().toUpperCase();
+  // "Size M" counts; "Plus Size Jeans" doesn't (what follows must be a size).
+  const said = title.match(/\bsize[:\s]+([a-z0-9/-]{1,8})\b/i);
+  if (said && (SIZE_TOKEN.test(said[1]) || /^(xx?s|s|m|l|xx?l|[2-5]xl)(\/(xx?s|s|m|l|xx?l|[2-5]xl))*$/i.test(said[1]))) return said[1].toUpperCase();
   for (const [, inner] of title.matchAll(/\(([^()]*)\)/g)) {
     const part = inner.split(",").map((x) => x.trim()).find((x) => SIZE_TOKEN.test(x) || /^(?:xx?s|s|m|l|xx?l|[2-5]xl)(?:\s*[-/]\s*(?:xx?s|s|m|l|xx?l|[2-5]xl))+$/i.test(x));
     if (part) return /years?|yrs?|months?|uk/i.test(part) ? part : part.toUpperCase();

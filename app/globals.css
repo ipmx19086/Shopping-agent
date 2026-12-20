@@ -76,3 +76,5 @@ footer{color:var(--mut);font-size:14px;padding-bottom:32px}
 .spec dt::after{content:":"}
 .spec dd{margin:0;font-weight:600}
 .spec dd.nl{font-weight:400;color:var(--mut);font-style:italic}
+.mrp{font-size:14px;color:var(--mut);display:inline-block}
+.row .r .mrp{display:block;margin-bottom:4px}

@@ -31,6 +31,12 @@ function Title({ o }: { o: Offer }) {
   return <><b className="bn">{b ?? "Brand not listed"}</b> · {o.title}</>;
 }
 
+// MRP struck through and the discount, when the store shows a higher price.
+function Mrp({ o }: { o: Offer }) {
+  if (!o.mrp || o.mrp <= o.price) return null;
+  return <span className="mrp"><s>{inr(o.mrp)}</s> {Math.round((1 - o.price / o.mrp) * 100)}% off</span>;
+}
+
 function Pic({ src, alt, label }: { src: string | null; alt: string; label: string }) {
   const [bad, setBad] = useState(false);
   return <div className="pic">{src && !bad ? <img src={src} alt={alt} loading="lazy" onError={() => setBad(true)} /> : label}</div>;
@@ -197,7 +203,7 @@ export default function Home() {
                 <span className="pill">Best value · {best.score}/100</span>
                 <p className="brand">{best.details?.brand ?? "Brand not listed"}</p>
                 <h2>{best.title}</h2>
-                <div><span className="price">{inr(best.price)}</span> <span className="store">on {storeName(best.store)}</span></div>
+                <div><span className="price">{inr(best.price)}</span> <Mrp o={best} /> <span className="store">on {storeName(best.store)}</span></div>
                 <Spec o={best} />
                 <p className="why">{best.why}</p>
                 <a className="buy" href={best.link} target="_blank" rel="noopener noreferrer">{best.linkKind === "store-search" ? "Find on" : "View on"} {storeName(best.store)}</a>
@@ -251,7 +257,7 @@ export default function Home() {
                       <Spec o={o} />
                       <div className="s">{o.why}</div>
                     </div>
-                    <div className="r"><b>{inr(o.price)}</b><span className="score" title="Value score out of 100">{o.score}</span></div>
+                    <div className="r"><b>{inr(o.price)}</b><Mrp o={o} /><span className="score" title="Value score out of 100">{o.score}</span></div>
                   </li>
                 ))}
               </ol>

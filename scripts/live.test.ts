@@ -24,3 +24,8 @@ test("ordinary words are not brands", () => {
   assert.equal(fromTitle("SSVT Premium Classic fit Pure Cotton Formal Shirt").brand, "SSVT");
   assert.equal(fromTitle("THE CLOTH CROW Women Slim Fit Square-Neck Tank Top For Women (Red, S)").brand, "THE CLOTH CROW");
 });
+
+test("'Plus Size Jeans' has no size; 'Size M' does", () => {
+  assert.equal(fromTitle("Women's Denim Stretchable Mid Rise Plus Size Jeans").size, null);
+  assert.equal(fromTitle("HRX Men Running T-Shirt Size M").size, "M");
+});

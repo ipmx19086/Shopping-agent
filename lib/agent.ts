@@ -28,8 +28,11 @@ async function describe(list: Scored[]): Promise<string> {
   list.forEach((o, i) => {
     const d = ai[i] ? checked(o.title, ai[i] as any, rules[i]) : rules[i];
     // The store's own URL names the brand when its search title leaves it out.
-    // A title brand only counts when the title starts with it.
-    if (o.urlBrand && !(d.brand && o.title.toLowerCase().startsWith(d.brand.toLowerCase()))) d.brand = o.urlBrand;
+    // The store's own brand field wins; then a brand the title starts with;
+    // then the brand at the start of the store's product URL.
+    if (o.storeBrand) d.brand = o.storeBrand;
+    else if (o.urlBrand && !(d.brand && o.title.toLowerCase().startsWith(d.brand.toLowerCase()))) d.brand = o.urlBrand;
+    if (o.storeSize && !d.size) d.size = o.storeSize;
     if (o.sizes && o.sizes.length > 1) d.size = o.sizes.join(", ");
     o.details = d;
   });
@@ -42,7 +45,7 @@ function mergeSizes(list: Offer[]): Offer[] {
   const byKey = new Map<string, Offer>();
   for (const o of list) {
     const key = `${o.store}|${o.price}|${withoutSize(o.title)}`;
-    const size = fromTitle(o.title).size;
+    const size = o.storeSize ?? fromTitle(o.title).size;
     const first = byKey.get(key);
     if (!first) {
       byKey.set(key, { ...o, sizes: size ? [size] : [] });

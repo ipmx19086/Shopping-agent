@@ -12,7 +12,10 @@ export type Offer = {
   // "product": the store's own product page. "store-search": the store's
   // search for this exact title (when only a Google link was available).
   linkKind?: "product" | "store-search";
-  urlBrand?: string | null;  // brand from the store's product URL, when the title leaves it out       // sizes of the same listing found as separate results
+  urlBrand?: string | null;
+  storeBrand?: string | null; // brand exactly as the store lists it (Amazon, Flipkart)
+  storeSize?: string | null;  // size the store lists for this result
+  mrp?: number | null;        // the store's crossed-out price, when it shows one  // brand from the store's product URL, when the title leaves it out       // sizes of the same listing found as separate results
 };
 
 export type Scored = Offer & {
