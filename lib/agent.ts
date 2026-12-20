@@ -12,26 +12,32 @@ import type { Scored } from "./types.ts";
 
 export const PER_BRAND = 3;
 
+// Titles Gemini has already read, so repeat searches don't spend its allowance.
+const readBefore = new Map<string, Record<string, unknown>>();
+
 // Uniform details for each listing, taken only from its own title.
 async function describe(list: Scored[]): Promise<string> {
   const rules = list.map((o) => fromTitle(o.title));
-  let ai: Record<string, unknown>[] = [];
   let how = "title rules";
+  const fresh = [...new Set(list.slice(0, 40).map((o) => o.title))].filter((t) => !readBefore.has(t));
   if (process.env.GEMINI_API_KEY && list.length) {
     try {
-      ai = await readTitles(list.slice(0, 40).map((o) => o.title));
-      how = `title rules + Gemini (${ai.length} of ${Math.min(list.length, 40)} read)`;
+      if (fresh.length) {
+        const ai = await readTitles(fresh);
+        if (ai.length === fresh.length) fresh.forEach((t, i) => readBefore.set(t, ai[i] ?? {}));
+        if (readBefore.size > 5000) readBefore.clear();
+      }
+      how = `title rules + Gemini (${fresh.length} new titles read, ${Math.min(list.length, 40) - fresh.length} remembered)`;
     } catch (e) {
       how = `title rules (Gemini failed: ${(e as Error).message.slice(0, 160)})`;
     }
   }
   list.forEach((o, i) => {
-    const d = ai[i] ? checked(o.title, ai[i] as any, rules[i]) : rules[i];
-    // The store's own URL names the brand when its search title leaves it out.
-    // The store's own brand field wins; then a brand the title starts with;
-    // then the brand at the start of the store's product URL.
+    const a = readBefore.get(o.title);
+    const d = a ? checked(o.title, a as any, rules[i]) : rules[i];
+    // The store's own brand field wins over anything read from the title.
+    // Without it the brand comes only from the title, or shows "not listed".
     if (o.storeBrand) d.brand = o.storeBrand;
-    else if (o.urlBrand && !(d.brand && o.title.toLowerCase().startsWith(d.brand.toLowerCase()))) d.brand = o.urlBrand;
     if (o.storeSize && !d.size) d.size = o.storeSize;
     if (o.sizes && o.sizes.length > 1) d.size = o.sizes.join(", ");
     o.details = d;

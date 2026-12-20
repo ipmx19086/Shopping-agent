@@ -9,8 +9,11 @@ const headers = () => ({ "Content-Type": "application/json", "x-goog-api-key": p
 // GEMINI_MODEL if set, else ask Google which Flash models this key can use
 // and take the newest stable one. Remembered until the server restarts.
 let chosen: string | null = null;
+let lite: string | null = null; // a Flash-Lite model: larger free daily allowance
+let useLite = 0; // until this time, go straight to the lite model
 async function model(): Promise<string> {
   if (process.env.GEMINI_MODEL?.trim()) return process.env.GEMINI_MODEL.trim();
+  if (chosen && lite && Date.now() < useLite) return lite;
   if (chosen) return chosen;
   const data = await getJSON(`${BASE}/models?pageSize=200`, { headers: headers() });
   const names: string[] = (data.models ?? [])
@@ -19,6 +22,7 @@ async function model(): Promise<string> {
     .filter((n: string) => /flash/.test(n) && !/image|tts|audio|live|thinking|embed|robotics/.test(n));
   const stable = names.filter((n) => !/preview|exp|latest|lite/.test(n));
   const pickNewest = (l: string[]) => l.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
+  lite = pickNewest(names.filter((n) => /lite/.test(n) && !/preview|exp|latest/.test(n))) ?? null;
   chosen = pickNewest(stable) ?? names.find((n) => n === "gemini-flash-latest") ?? pickNewest(names) ?? null;
   if (!chosen) throw new Error("No Gemini Flash model is available to this key");
   return chosen;
@@ -33,7 +37,10 @@ async function generate(body: object): Promise<string> {
       const data = await getJSON(`${BASE}/models/${encodeURIComponent(m)}:generateContent`, { method: "POST", headers: headers(), body: JSON.stringify(body) });
       return data.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
     } catch (e) {
-      if (attempt === 0 && !process.env.GEMINI_MODEL && /\b404\b|no longer available|not found/i.test((e as Error).message)) { chosen = null; continue; }
+      const msg = (e as Error).message;
+      if (attempt === 0 && !process.env.GEMINI_MODEL && /\b404\b|no longer available|not found/i.test(msg)) { chosen = null; continue; }
+      // Free allowance used up on this model: use the lite model for an hour.
+      if (attempt === 0 && lite && m !== lite && /\b429\b|quota|RESOURCE_EXHAUSTED/i.test(msg)) { useLite = Date.now() + 3600_000; continue; }
       throw e;
     }
   }
