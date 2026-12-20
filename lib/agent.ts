@@ -27,6 +27,9 @@ async function describe(list: Scored[]): Promise<string> {
   }
   list.forEach((o, i) => {
     const d = ai[i] ? checked(o.title, ai[i] as any, rules[i]) : rules[i];
+    // The store's own URL names the brand when its search title leaves it out.
+    // A title brand only counts when the title starts with it.
+    if (o.urlBrand && !(d.brand && o.title.toLowerCase().startsWith(d.brand.toLowerCase()))) d.brand = o.urlBrand;
     if (o.sizes && o.sizes.length > 1) d.size = o.sizes.join(", ");
     o.details = d;
   });
@@ -170,7 +173,7 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
     bestPerStore: bestPerStore(results),
     searchesUsed: used,
     hiddenByBrand: hidden,
-    stats: { found: offers.length, atChosenStores: atStores.length, forAudience: forAudience.length, otherStores, details: how, sources },
+    stats: { found: offers.length, atChosenStores: atStores.length, forAudience: forAudience.length, otherStores, details: how, sources, rawSample: p === "serpapi" ? serpapi.lastSample : undefined },
     note: [
       missing.length ? `No listings found on ${missing.join(", ")} for this search.` : "",
     ].filter(Boolean).join(" "),

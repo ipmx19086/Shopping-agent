@@ -40,7 +40,8 @@ const NOT_BRAND = new Set(`women womens woman ladies lady girls girl men mens ma
 red blue black white green yellow pink purple orange brown grey gray navy maroon beige cream olive teal multi multicolor off
 solid printed striped checked self design ribbed slim regular relaxed oversized fitted fit sleeveless half full long short
 round square v neck halter crop racerback casual formal basic classic premium pack set of new trendy stylish latest party
-cotton linen polyester rayon viscose modal tencel lyocell silk denim knit jersey for with and the in a by`.split(/\s+/));
+cotton linen polyester rayon viscose modal tencel lyocell silk denim knit jersey for with and the in a by
+combo stylish sleeveless shirt shirts top tops tee`.split(/\s+/));
 const SIZE_TOKEN = /^(?:xx?s|s|m|l|xx?l|[2-5]xl|free size|\d{1,2}\s*-\s*\d{1,2}\s*(?:years?|yrs?|months?|m|y)|uk\s*\d{1,2}|\d{2})$/i;
 const STORE_WORDS = /^(amazon|flipkart|myntra|ajio|meesho|nykaa|tata)$/i;
 
@@ -48,11 +49,13 @@ function leadingBrand(title: string): string | null {
   const words = title.replace(/[|,(].*$/, "").trim().split(/\s+/);
   const out: string[] = [];
   for (const w of words) {
-    const bare = w.toLowerCase().replace(/[^a-z0-9&'.-]/g, "");
+    const bare = w.toLowerCase().replace(/['’]s$/, "").replace(/[^a-z0-9&'.-]/g, "");
+    if (bare === "the" && out.length === 0) { out.push(w); continue; } // "The Cloth Crow", "The Souled Store"
     if (!bare || NOT_BRAND.has(bare) || ITEMS.includes(bare) || FABRICS.includes(bare) || /^\d/.test(bare)) break;
     out.push(w);
     if (out.length === 3) break;
   }
+  if (out.length === 1 && /^the$/i.test(out[0])) return null;
   const b = out.join(" ");
   if (!b || STORE_WORDS.test(b) || !/^[A-Z0-9]/.test(b) || out.length === words.length) return null;
   return b;
@@ -79,6 +82,9 @@ const GENDER: [RegExp, string][] = [
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const word = (w: string) => new RegExp(`(^|[^a-z0-9])${esc(w)}($|[^a-z0-9])`, "i");
+// Short brand names (AND, W, GAP, Max, Fig, H&M) are ordinary words too, so
+// they only count when written exactly as the brand writes them.
+const brandRe = (b: string) => (b.replace(/[^a-z0-9]/gi, "").length <= 4 ? new RegExp(`(^|[^A-Za-z0-9])${esc(b)}($|[^A-Za-z0-9])`) : word(b));
 const titleCase = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 // Size only when the title states one: "Size M", "(L)", "XL", "4-5 Years", "UK 7".
@@ -100,7 +106,7 @@ function sizeOf(title: string): string | null {
 }
 
 export function fromTitle(title: string): Details {
-  const brand = BRANDS.filter((b) => word(b).test(title)).sort((a, b) => title.toLowerCase().indexOf(a.toLowerCase()) - title.toLowerCase().indexOf(b.toLowerCase()) || b.length - a.length)[0] ?? null;
+  const brand = BRANDS.filter((b) => brandRe(b).test(title)).sort((a, b) => title.toLowerCase().indexOf(a.toLowerCase()) - title.toLowerCase().indexOf(b.toLowerCase()) || b.length - a.length)[0] ?? null;
   // All fabric words, in the title's order, longest phrase wins ("Ribbed Cotton Blend").
   const low = title.toLowerCase();
   const found = FABRICS.filter((f) => word(f).test(title));
@@ -111,7 +117,7 @@ export function fromTitle(title: string): Details {
   const item = ITEMS.find((i) => new RegExp(`(^|[^a-z0-9])${esc(i)}e?s?($|[^a-z0-9])`, "i").test(title)) ?? null;
   const gender = GENDER.find(([r]) => r.test(title))?.[1] ?? null;
   return {
-    brand: brand ? (title.match(word(brand))?.[0].replace(/^[^a-z0-9]|[^a-z0-9.']$/gi, "") ?? brand) : leadingBrand(title),
+    brand: brand ? (title.match(brandRe(brand))?.[0].replace(/^[^a-z0-9]|[^a-z0-9.']$/gi, "") ?? brand) : leadingBrand(title),
     item: item ? titleCase(item) : null,
     fabric: fabric ? titleCase(fabric.replace(/\brib\b/, "ribbed")) : null,
     gender,
