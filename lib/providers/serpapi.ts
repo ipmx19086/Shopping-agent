@@ -7,6 +7,10 @@ import { isStyleWords } from "../details.ts";
 const get = (params: Record<string, string>) =>
   getJSON("https://serpapi.com/search.json?" + new URLSearchParams({ ...params, api_key: process.env.SERPAPI_API_KEY! }));
 
+// An original price only counts when it is above the selling price and not
+// absurdly so (Google sometimes passes "15% off" or a unit price here).
+const realMrp = (mrp: number | null, price: number | null) => (mrp && price && mrp > price && mrp <= price * 20 ? mrp : null);
+
 export async function shopping(q: string): Promise<Offer[]> {
   const data = await get({ engine: "google_shopping", q, gl: "in", hl: "en", location: "India" });
   return (data.shopping_results ?? []).map((r: any): Offer => ({
@@ -14,7 +18,7 @@ export async function shopping(q: string): Promise<Offer[]> {
     storeName: r.source ?? "",
     store: storeOf(r.source ?? ""),
     price: r.extracted_price ?? parsePrice(r.price),
-    mrp: num(r.extracted_old_price) ?? parsePrice(r.old_price),
+    mrp: realMrp(num(r.extracted_old_price) ?? parsePrice(r.old_price), r.extracted_price ?? parsePrice(r.price)),
     rating: num(r.rating),
     reviews: num(r.reviews),
     link: r.link ?? r.product_link,
@@ -95,7 +99,7 @@ function direct(r: any, store: "amazon" | "flipkart", storeName: string): Offer 
     storeBrand: storeBrand(r.brand),
     urlBrand: urlBrand(String(link), String(title)),
     storeSize: typeof r.size === "string" && r.size.trim() ? r.size.trim() : null,
-    mrp: num(pick(r, "extracted_old_price", "old_price")),
+    mrp: realMrp(num(pick(r, "extracted_old_price", "old_price")), price),
     link: String(link),
     image: pick(r, "thumbnail", "image", "thumbnails.0") ?? null,
     linkKind: "product",
