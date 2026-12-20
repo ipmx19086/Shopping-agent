@@ -31,10 +31,18 @@ function Title({ o }: { o: Offer }) {
   return <><b className="bn">{b ?? "Brand not listed"}</b> · {o.title}</>;
 }
 
-// MRP struck through and the discount, when the store shows a higher price.
-function Mrp({ o }: { o: Offer }) {
-  if (!o.mrp || o.mrp <= o.price) return null;
-  return <span className="mrp"><s>{inr(o.mrp)}</s> {Math.round((1 - o.price / o.mrp) * 100)}% off</span>;
+// Price as the store shows it: the original price (MRP) struck through,
+// then the price after discount and the discount. Stores that list no MRP
+// get the price alone with "no discount listed".
+function Price({ o, big }: { o: Offer; big?: boolean }) {
+  const off = o.mrp && o.mrp > o.price ? Math.round((1 - o.price / o.mrp) * 100) : 0;
+  return (
+    <span className={big ? "pr big" : "pr"}>
+      {off > 0 && <s className="was" title="Original price (MRP)">{inr(o.mrp!)}</s>}
+      <b className="now">{inr(o.price)}</b>
+      {off > 0 ? <span className="off">{off}% off</span> : <span className="nod">no discount listed</span>}
+    </span>
+  );
 }
 
 function Pic({ src, alt, label }: { src: string | null; alt: string; label: string }) {
@@ -203,7 +211,7 @@ export default function Home() {
                 <span className="pill">Best value · {best.score}/100</span>
                 <p className="brand">{best.details?.brand ?? "Brand not listed"}</p>
                 <h2>{best.title}</h2>
-                <div><span className="price">{inr(best.price)}</span> <Mrp o={best} /> <span className="store">on {storeName(best.store)}</span></div>
+                <div><Price o={best} big /> <span className="store">on {storeName(best.store)}</span></div>
                 <Spec o={best} />
                 <p className="why">{best.why}</p>
                 <a className="buy" href={best.link} target="_blank" rel="noopener noreferrer">{best.linkKind === "store-search" ? "Find on" : "View on"} {storeName(best.store)}</a>
@@ -222,7 +230,7 @@ export default function Home() {
               <div className="stores">
                 {Object.values(res.bestPerStore).map((s: Scored) => (
                   <a key={s.store} className="sc" href={s.link} target="_blank" rel="noopener noreferrer">
-                    <span>{storeName(s.store)} · {s.details?.brand ?? "brand not listed"}</span><b>{inr(s.price)}</b>
+                    <span>{storeName(s.store)} · {s.details?.brand ?? "brand not listed"}</span><Price o={s} />
                     <span>{s.rating ? `${s.rating}★ · ${(s.reviews ?? 0).toLocaleString("en-IN")} reviews` : "no ratings"} · score {s.score}</span>
                   </a>
                 ))}
@@ -257,7 +265,7 @@ export default function Home() {
                       <Spec o={o} />
                       <div className="s">{o.why}</div>
                     </div>
-                    <div className="r"><b>{inr(o.price)}</b><Mrp o={o} /><span className="score" title="Value score out of 100">{o.score}</span></div>
+                    <div className="r"><Price o={o} /><span className="score" title="Value score out of 100">{o.score}</span></div>
                   </li>
                 ))}
               </ol>
