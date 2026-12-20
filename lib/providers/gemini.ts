@@ -62,6 +62,11 @@ export async function readPhoto(base64: string, mime: string, audience: Audience
 // Pick brand, item, fabric, gender and size out of listing titles, in one call.
 // Answers are checked against each title in lib/details.ts before use.
 export async function readTitles(titles: string[]): Promise<Record<string, unknown>[]> {
+  const prompt = `For each numbered product title from an Indian shopping site, copy out these fields using ONLY words that appear in that title (null if the title doesn't say it; never guess):
+brand, item (the product type, e.g. "tank top"), fabric (e.g. "cotton", "ribbed"), gender ("Women", "Men", "Girls", "Boys", "Kids" or "Unisex"), size (only if a size is written in the title).
+Reply with a JSON array, one object per title, in the same order.
+
+${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`;
   const text = (await generate({
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: { responseMimeType: "application/json", temperature: 0 },
