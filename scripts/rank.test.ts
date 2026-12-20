@@ -24,3 +24,8 @@ test("unrated items rank below rated ones at similar price", () => {
   const r = rank([o({ title: "u", price: 480, rating: null, reviews: null }), o({ title: "r", price: 500 })]);
   assert.equal(r[0].title, "r");
 });
+
+test("a 5-star item with one review is not the best pick", () => {
+  const r = rank([o({ title: "one", price: 299, rating: 5, reviews: 1 }), o({ title: "many", price: 397, rating: 4, reviews: 1200 }), o({ title: "mid", price: 600, rating: 4, reviews: 300 })]);
+  assert.equal(r[0].title, "many");
+});

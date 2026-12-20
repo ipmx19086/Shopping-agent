@@ -54,3 +54,11 @@ test("size variants share one key", () => {
   assert.equal(withoutSize("SZN Red Tank Top(S) by Myntra"), withoutSize("SZN Red Tank Top(XXL) by Myntra"));
   assert.notEqual(withoutSize("LEIA Tank Top (Red, L)"), withoutSize("LEIA Tank Top (Black, L)"));
 });
+
+test("style words are not brands, and an item must be a real item", () => {
+  const t = "Baggy Jeans for Women | Woman High Waist Wide Leg Trendy Pants";
+  const d = checked(t, { brand: "Baggy", item: "Jeans" }, fromTitle(t));
+  assert.equal(d.brand, null);
+  assert.equal(d.item, "Jeans");
+  assert.equal(checked("Tokyo Talkies Women Slim", { item: "Slim" }, fromTitle("Tokyo Talkies Women Slim")).item, null);
+});

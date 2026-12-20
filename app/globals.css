@@ -76,5 +76,11 @@ footer{color:var(--mut);font-size:14px;padding-bottom:32px}
 .spec dt::after{content:":"}
 .spec dd{margin:0;font-weight:600}
 .spec dd.nl{font-weight:400;color:var(--mut);font-style:italic}
-.mrp{font-size:14px;color:var(--mut);display:inline-block}
-.row .r .mrp{display:block;margin-bottom:4px}
+.pr{display:inline-flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.pr .was{color:var(--mut);font-size:14px}
+.pr .now{font-weight:800}
+.pr .off{color:#1a7f37;font-size:13px;font-weight:700}
+.pr .nod{color:var(--mut);font-size:12px}
+.pr.big .now{font-size:36px;line-height:1}
+.pr.big .was{font-size:18px}
+.row .r .pr{justify-content:flex-end;margin-bottom:4px}

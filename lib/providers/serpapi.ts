@@ -13,6 +13,7 @@ export async function shopping(q: string): Promise<Offer[]> {
     storeName: r.source ?? "",
     store: storeOf(r.source ?? ""),
     price: r.extracted_price ?? parsePrice(r.price),
+    mrp: num(r.extracted_old_price) ?? parsePrice(r.old_price),
     rating: num(r.rating),
     reviews: num(r.reviews),
     link: r.link ?? r.product_link,

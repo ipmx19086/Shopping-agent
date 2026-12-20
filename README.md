@@ -29,7 +29,7 @@ With only a Serper key, everything comes from Google Shopping.
    3.9★, so 4.8★ from 6 reviews ranks below 4.3★ from 12,000.
 3. **Price score:** each price against the median of the results. The median
    scores 50, half the median 100, double the median 0.
-4. **Value score** = 60% quality + 40% price, out of 100. Tunable in `lib/rank.ts`.
+4. **Value score** = 45% quality + 35% price + 20% popularity (number of reviews), out of 100. Listings with fewer than 20 reviews never top the list. Tunable in `lib/rank.ts`.
 
 ## Photo search ("find this exact item")
 

@@ -8,10 +8,15 @@ import type { Offer, Scored } from "./types.ts";
 // 3. Price 0-100 against the median price of the results: the median scores
 //    50, half the median 100, double the median 0 (log scale, so ₹300 vs ₹600
 //    counts as much as ₹1,000 vs ₹2,000).
-// 4. Score = 60% quality + 40% price. Offers with no rating get quality 0.
+// 4. Popularity 0-100 from the number of reviews (log scale: 10 → 25,
+//    100 → 50, 10,000 → 100), so proven products beat barely-reviewed ones.
+// 5. Score = 45% quality + 35% price + 20% popularity. No rating → quality 0.
+// Listings with at least MIN_PROVEN reviews come first, so the best pick is
+// never something only a handful of people have reviewed.
 export const PRIOR_RATING = 3.9;
 export const PRIOR_WEIGHT = 50;
-export const W_QUALITY = 0.6;
+export const MIN_PROVEN = 20;
+const W = { quality: 0.45, price: 0.35, popularity: 0.2 };
 
 const clamp = (x: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, x));
 
@@ -34,10 +39,12 @@ export function rank(offers: Offer[], opts: { maxPrice?: number; minRating?: num
     const trust = trustedRating(o.rating, o.reviews);
     const quality = trust ? clamp(((trust - 3) / 2) * 100) : 0;
     const priceScore = clamp(50 + (50 * Math.log(median / o.price)) / Math.LN2);
-    const score = Math.round(W_QUALITY * quality + (1 - W_QUALITY) * priceScore);
+    const popularity = clamp((Math.log10((o.reviews ?? 0) + 1) / 4) * 100);
+    const score = Math.round(W.quality * quality + W.price * priceScore + W.popularity * popularity);
     return { ...o, score, quality: Math.round(quality), priceScore: Math.round(priceScore), trustRating: +trust.toFixed(2), why: "" };
   });
-  scored.sort((a, b) => b.score - a.score || (b.reviews ?? 0) - (a.reviews ?? 0) || a.price - b.price);
+  const proven = (s: Scored) => ((s.reviews ?? 0) >= MIN_PROVEN ? 1 : 0);
+  scored.sort((a, b) => proven(b) - proven(a) || b.score - a.score || (b.reviews ?? 0) - (a.reviews ?? 0) || a.price - b.price);
   for (const s of scored) s.why = explain(s, scored);
   return scored;
 }
