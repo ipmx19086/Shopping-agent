@@ -2,6 +2,44 @@
 import { getJSON } from "./util.ts";
 import type { Audience } from "../audience.ts";
 
+const BASE = "https://generativelanguage.googleapis.com/v1beta";
+const headers = () => ({ "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! });
+
+// Google retires model names over time, so the model isn't fixed: use
+// GEMINI_MODEL if set, else ask Google which Flash models this key can use
+// and take the newest stable one. Remembered until the server restarts.
+let chosen: string | null = null;
+async function model(): Promise<string> {
+  if (process.env.GEMINI_MODEL?.trim()) return process.env.GEMINI_MODEL.trim();
+  if (chosen) return chosen;
+  const data = await getJSON(`${BASE}/models?pageSize=200`, { headers: headers() });
+  const names: string[] = (data.models ?? [])
+    .filter((m: any) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+    .map((m: any) => String(m.name).replace(/^models\//, ""))
+    .filter((n: string) => /flash/.test(n) && !/image|tts|audio|live|thinking|embed|robotics/.test(n));
+  const stable = names.filter((n) => !/preview|exp|latest|lite/.test(n));
+  const pickNewest = (l: string[]) => l.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
+  chosen = pickNewest(stable) ?? names.find((n) => n === "gemini-flash-latest") ?? pickNewest(names) ?? null;
+  if (!chosen) throw new Error("No Gemini Flash model is available to this key");
+  return chosen;
+}
+
+// One generateContent call; if the model was retired since we chose it,
+// choose again once.
+async function generate(body: object): Promise<string> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const m = await model();
+    try {
+      const data = await getJSON(`${BASE}/models/${encodeURIComponent(m)}:generateContent`, { method: "POST", headers: headers(), body: JSON.stringify(body) });
+      return data.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
+    } catch (e) {
+      if (attempt === 0 && !process.env.GEMINI_MODEL && /\b404\b|no longer available|not found/i.test((e as Error).message)) { chosen = null; continue; }
+      throw e;
+    }
+  }
+  throw new Error("Gemini model unavailable");
+}
+
 export type PhotoRead = { query: string; details: string[] };
 
 const PROMPT = `You are a fashion buyer. Look at the main clothing item or accessory in this photo.
@@ -12,19 +50,10 @@ Leave out details you cannot see. Use plain words, no brand names unless a logo 
 
 export async function readPhoto(base64: string, mime: string, audience: Audience = "any"): Promise<PhotoRead> {
   const who = audience === "any" ? "" : `\nThe shopper is buying for: ${audience}. Write the query for that group.`;
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const data = await getJSON(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: PROMPT + who }, { inline_data: { mime_type: mime, data: base64 } }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
-      }),
-    },
-  );
-  const text: string = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
+  const text = await generate({
+    contents: [{ parts: [{ text: PROMPT + who }, { inline_data: { mime_type: mime, data: base64 } }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
+  });
   const json = JSON.parse(text.replace(/^```(json)?|```$/g, "").trim());
   if (!json.query) throw new Error("Gemini could not identify a clothing item in the photo");
   return { query: String(json.query), details: (json.details ?? []).map(String).filter(Boolean) };
@@ -33,24 +62,10 @@ export async function readPhoto(base64: string, mime: string, audience: Audience
 // Pick brand, item, fabric, gender and size out of listing titles, in one call.
 // Answers are checked against each title in lib/details.ts before use.
 export async function readTitles(titles: string[]): Promise<Record<string, unknown>[]> {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const prompt = `For each numbered product title from an Indian shopping site, copy out these fields using ONLY words that appear in that title (null if the title doesn't say it; never guess):
-brand, item (the product type, e.g. "tank top"), fabric (e.g. "cotton", "ribbed"), gender ("Women", "Men", "Girls", "Boys", "Kids" or "Unisex"), size (only if a size is written in the title).
-Reply with a JSON array, one object per title, in the same order.
-
-${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`;
-  const data = await getJSON(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0 },
-      }),
-    },
-  );
-  const text: string = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "[]";
+  const text = (await generate({
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0 },
+  })) || "[]";
   const arr = JSON.parse(text.replace(/^```(json)?|```$/g, "").trim());
   return Array.isArray(arr) ? arr : [];
 }

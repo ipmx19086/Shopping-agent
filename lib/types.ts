@@ -11,7 +11,8 @@ export type Offer = {
   sizes?: string[];
   // "product": the store's own product page. "store-search": the store's
   // search for this exact title (when only a Google link was available).
-  linkKind?: "product" | "store-search";       // sizes of the same listing found as separate results
+  linkKind?: "product" | "store-search";
+  urlBrand?: string | null;  // brand from the store's product URL, when the title leaves it out       // sizes of the same listing found as separate results
 };
 
 export type Scored = Offer & {
@@ -32,6 +33,6 @@ export type SearchResult = {
   photo?: { query: string; details: string[] };
   note?: string;
   hiddenByBrand?: number;
-  stats?: { found: number; atChosenStores: number; forAudience: number; otherStores: Record<string, number>; details: string; sources?: Record<string, string> };   // listings left out so one brand can't fill the list
+  stats?: { found: number; atChosenStores: number; forAudience: number; otherStores: Record<string, number>; details: string; sources?: Record<string, string>; rawSample?: Record<string, unknown> };   // listings left out so one brand can't fill the list
   searchesUsed: number;
 };
