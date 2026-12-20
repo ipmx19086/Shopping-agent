@@ -30,11 +30,36 @@ const FABRICS = [
   "organic cotton", "cotton blend", "cotton", "linen blend", "linen", "polyester", "poly cotton", "viscose rayon",
   "viscose", "rayon", "modal", "lycra", "spandex", "elastane", "nylon", "silk", "satin", "chiffon", "georgette",
   "crepe", "denim", "wool", "woollen", "fleece", "velvet", "corduroy", "jersey", "knit", "ribbed", "rib", "lace",
-  "mesh", "khadi", "leather", "faux leather", "suede", "canvas", "chambray", "twill", "terry",
+  "mesh", "khadi", "leather", "faux leather", "suede", "canvas", "chambray", "twill", "terry", "tencel", "lyocell",
+  "cotton linen", "pure cotton", "rayon blend", "acrylic", "pashmina",
 ];
 
+// Words that start the description, never a brand. A title's leading words
+// before the first of these are the brand ("Lovable Racerback Tank Top").
+const NOT_BRAND = new Set(`women womens woman ladies lady girls girl men mens man gents boys boy kids kid unisex teen baby infant
+red blue black white green yellow pink purple orange brown grey gray navy maroon beige cream olive teal multi multicolor off
+solid printed striped checked self design ribbed slim regular relaxed oversized fitted fit sleeveless half full long short
+round square v neck halter crop racerback casual formal basic classic premium pack set of new trendy stylish latest party
+cotton linen polyester rayon viscose modal tencel lyocell silk denim knit jersey for with and the in a by`.split(/\s+/));
+const SIZE_TOKEN = /^(?:xx?s|s|m|l|xx?l|[2-5]xl|free size|\d{1,2}\s*-\s*\d{1,2}\s*(?:years?|yrs?|months?|m|y)|uk\s*\d{1,2}|\d{2})$/i;
+const STORE_WORDS = /^(amazon|flipkart|myntra|ajio|meesho|nykaa|tata)$/i;
+
+function leadingBrand(title: string): string | null {
+  const words = title.replace(/[|,(].*$/, "").trim().split(/\s+/);
+  const out: string[] = [];
+  for (const w of words) {
+    const bare = w.toLowerCase().replace(/[^a-z0-9&'.-]/g, "");
+    if (!bare || NOT_BRAND.has(bare) || ITEMS.includes(bare) || FABRICS.includes(bare) || /^\d/.test(bare)) break;
+    out.push(w);
+    if (out.length === 3) break;
+  }
+  const b = out.join(" ");
+  if (!b || STORE_WORDS.test(b) || !/^[A-Z0-9]/.test(b) || out.length === words.length) return null;
+  return b;
+}
+
 const ITEMS = [
-  "tank top", "crop top", "camisole", "t-shirt", "tshirt", "tee", "polo", "shirt", "blouse", "top", "kurta set",
+  "tank top", "tank", "crop top", "camisole", "t-shirt", "tshirt", "tee", "polo", "shirt", "blouse", "top", "kurta set",
   "kurti", "kurta", "saree", "lehenga", "dress", "gown", "jumpsuit", "co-ord set", "co-ord", "jeans", "jeggings",
   "trousers", "pants", "chinos", "joggers", "track pants", "shorts", "skirt", "palazzo", "leggings", "hoodie",
   "sweatshirt", "sweater", "cardigan", "jacket", "blazer", "coat", "shrug", "vest", "bra", "briefs", "boxers",
@@ -48,6 +73,7 @@ const GENDER: [RegExp, string][] = [
   [/\bboys?'?\b/i, "Boys"],
   [/\b(kids?|children|child|infant|baby|toddler)\b/i, "Kids"],
   [/\b(men'?s?|man|gents|male)\b/i, "Men"],
+  [/\bteens?\b/i, "Teens"],
   [/\bunisex\b/i, "Unisex"],
 ];
 
@@ -59,9 +85,13 @@ const titleCase = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 const SIZE = /\b(?:size[:\s]*)?((?:xx?s|s|m|l|xx?l|[2-5]xl)(?:\s*[-/,]\s*(?:xx?s|s|m|l|xx?l|[2-5]xl))*|\d{1,2}\s*-\s*\d{1,2}\s*(?:years?|yrs?|months?)|uk\s*\d{1,2}|\d{2}\s*(?:waist|w))\b/i;
 
 function sizeOf(title: string): string | null {
-  // Single letters are only sizes when clearly marked, e.g. "Size M" or "(M)".
-  const marked = title.match(/\bsize[:\s]*([a-z0-9/ -]{1,12}?)(?=[,)|]|$|\s{2})/i) ?? title.match(/\(((?:xx?s|s|m|l|xx?l|[2-5]xl)(?:\s*[-/,]\s*(?:xx?s|s|m|l|xx?l|[2-5]xl))*)\)/i);
-  if (marked) return marked[1].trim().toUpperCase();
+  // Single letters are only sizes when clearly marked: "Size M", "(M)", "(Red, L)".
+  const said = title.match(/\bsize[:\s]*([a-z0-9/ -]{1,12}?)(?=[,)|]|$|\s{2})/i);
+  if (said) return said[1].trim().toUpperCase();
+  for (const [, inner] of title.matchAll(/\(([^()]*)\)/g)) {
+    const part = inner.split(",").map((x) => x.trim()).find((x) => SIZE_TOKEN.test(x) || /^(?:xx?s|s|m|l|xx?l|[2-5]xl)(?:\s*[-/]\s*(?:xx?s|s|m|l|xx?l|[2-5]xl))+$/i.test(x));
+    if (part) return /years?|yrs?|months?|uk/i.test(part) ? part : part.toUpperCase();
+  }
   const m = title.match(SIZE);
   if (!m) return null;
   const v = m[1];
@@ -78,10 +108,10 @@ export function fromTitle(title: string): Details {
     .filter((f) => !found.some((g) => g !== f && g.includes(f)))
     .sort((a, b) => low.search(word(a)) - low.search(word(b)));
   const fabric = fabrics.length ? fabrics.join(" ") : null;
-  const item = ITEMS.find((i) => word(i).test(title)) ?? null;
+  const item = ITEMS.find((i) => new RegExp(`(^|[^a-z0-9])${esc(i)}e?s?($|[^a-z0-9])`, "i").test(title)) ?? null;
   const gender = GENDER.find(([r]) => r.test(title))?.[1] ?? null;
   return {
-    brand: brand ? (title.match(word(brand))?.[0].replace(/^[^a-z0-9]|[^a-z0-9.']$/gi, "") ?? brand) : null,
+    brand: brand ? (title.match(word(brand))?.[0].replace(/^[^a-z0-9]|[^a-z0-9.']$/gi, "") ?? brand) : leadingBrand(title),
     item: item ? titleCase(item) : null,
     fabric: fabric ? titleCase(fabric.replace(/\brib\b/, "ribbed")) : null,
     gender,
@@ -100,4 +130,18 @@ export function checked(title: string, ai: Partial<Details>, rules: Details): De
     gender: g && g[0].test(title) ? g[1] : rules.gender,
     size: inTitle(ai.size) ? ai.size!.trim().toUpperCase() : rules.size,
   };
+}
+
+// Same product in another size ("… Tank Top (S)" / "… Tank Top (XXL)"):
+// the title with its size taken out, so the variants can be shown once.
+export function withoutSize(title: string): string {
+  return title
+    .replace(/\(([^()]*)\)/g, (_, inner: string) => {
+      const keep = inner.split(",").map((x) => x.trim()).filter((x) => !SIZE_TOKEN.test(x));
+      return keep.length ? `(${keep.join(", ")})` : "";
+    })
+    .replace(/\bsize[:\s]*\S+/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
 }

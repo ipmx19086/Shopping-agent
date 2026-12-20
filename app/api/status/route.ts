@@ -9,6 +9,5 @@ export function GET() {
   return NextResponse.json({
     liveSearch: search ? `connected (${search})` : "NOT connected: add SERPAPI_API_KEY or SERPER_API_KEY and redeploy",
     photoSearch: has("GEMINI_API_KEY") ? "connected (gemini)" : "NOT connected: add GEMINI_API_KEY and redeploy",
-    demoMode: process.env.DEMO_MODE === "1",
   });
 }

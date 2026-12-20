@@ -8,6 +8,10 @@ export type Offer = {
   link: string;
   image: string | null;
   details?: import("./details.ts").Details;
+  sizes?: string[];
+  // "product": the store's own product page. "store-search": the store's
+  // search for this exact title (when only a Google link was available).
+  linkKind?: "product" | "store-search";       // sizes of the same listing found as separate results
 };
 
 export type Scored = Offer & {
@@ -20,13 +24,14 @@ export type Scored = Offer & {
 
 export type SearchResult = {
   query: string;
-  provider: "serper" | "serpapi" | "demo";
+  provider: "serper" | "serpapi";
   best: Scored | null;
   results: Scored[];
   bestPerStore: Record<string, Scored>;
   lookalikes?: Offer[];
   photo?: { query: string; details: string[] };
   note?: string;
-  hiddenByBrand?: number;   // listings left out so one brand can't fill the list
+  hiddenByBrand?: number;
+  stats?: { found: number; atChosenStores: number; forAudience: number; otherStores: Record<string, number>; details: string; sources?: Record<string, string> };   // listings left out so one brand can't fill the list
   searchesUsed: number;
 };

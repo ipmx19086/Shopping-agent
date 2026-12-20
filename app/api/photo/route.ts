@@ -2,7 +2,7 @@
 // what the stores have. If the photo is also at a public URL, Google Lens adds
 // visual look-alike matches.
 import { NextResponse } from "next/server";
-import { SetupError, lookalikes, provider, search } from "@/lib/agent";
+import { SetupError, lookalikes, search } from "@/lib/agent";
 import { readPhoto } from "@/lib/providers/gemini";
 import { asAudience } from "@/lib/audience";
 
@@ -45,8 +45,6 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Add a photo or an https image link." }, { status: 400 });
       }
       photo = await readPhoto(bytes.toString("base64"), mime, audience);
-    } else if (provider() === "demo") { // only with DEMO_MODE=1
-      photo = { query: "women red ribbed cotton tank top", details: ["red", "tank top", "ribbed cotton", "solid", "scoop neck, sleeveless", "women"] };
     } else {
       return NextResponse.json({ error: "Photo search isn't connected: this deployment can't see GEMINI_API_KEY. Add it in Vercel → Settings → Environment Variables (tick Production), then redeploy." }, { status: 503 });
     }
@@ -55,8 +53,7 @@ export async function POST(req: Request) {
       search(photo.query, opts),
       publicHttps(imageUrl) ? lookalikes(imageUrl).catch(() => []) : Promise.resolve([]),
     ]);
-    if (!process.env.GEMINI_API_KEY) result.note = "DEMO_MODE is on: the photo wasn't read; sample reading and listings.";
-    return NextResponse.json({ ...result, photo, lookalikes: alike.slice(0, 12), searchesUsed: result.searchesUsed + (publicHttps(imageUrl) && provider() !== "demo" ? 1 : 0) });
+    return NextResponse.json({ ...result, photo, lookalikes: alike.slice(0, 12), searchesUsed: result.searchesUsed + (publicHttps(imageUrl) ? 1 : 0) });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: e instanceof SetupError ? 503 : 502 });
   }
