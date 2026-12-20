@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checked, fromTitle } from "../lib/details.ts";
+import { checked, fromTitle, withoutSize } from "../lib/details.ts";
 
 test("reads brand, item, fabric and gender from a real-style title", () => {
   const d = fromTitle("Tokyo Talkies Women Red Solid Ribbed Cotton Tank Top");
@@ -36,4 +36,21 @@ test("AI answers are dropped unless the title says them", () => {
 test("AI can find a brand the list doesn't know, if it's in the title", () => {
   const title = "Glitchez Women Ribbed Tank Top";
   assert.equal(checked(title, { brand: "Glitchez" }, fromTitle(title)).brand, "Glitchez");
+});
+
+test("brand from the title's leading words when it's not a known brand", () => {
+  assert.equal(fromTitle("Lovable Racerback Tank Top for Women").brand, "Lovable");
+  assert.equal(fromTitle("SZN Red Ribbed Halter Neck Crop Tank Top(S) by Myntra").brand, "SZN");
+  assert.equal(fromTitle("Tencel Ribbed Modal Tank").brand, null); // a fabric, not a brand
+});
+
+test("size inside colour brackets, plurals and teens", () => {
+  assert.equal(fromTitle("Glowberry Women Ribbed Tank Top For Women (Red, L)").size, "L");
+  assert.equal(fromTitle("The Souled Store Men Cotton Linen Shirts").item, "Shirt");
+  assert.equal(fromTitle("Mango Teen square neck tank top").gender, "Teens");
+});
+
+test("size variants share one key", () => {
+  assert.equal(withoutSize("SZN Red Tank Top(S) by Myntra"), withoutSize("SZN Red Tank Top(XXL) by Myntra"));
+  assert.notEqual(withoutSize("LEIA Tank Top (Red, L)"), withoutSize("LEIA Tank Top (Black, L)"));
 });

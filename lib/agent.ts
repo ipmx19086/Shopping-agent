@@ -5,22 +5,50 @@ import { STORES, storeName } from "./stores.ts";
 import { bestPerStore, rank } from "./rank.ts";
 import * as serper from "./providers/serper.ts";
 import * as serpapi from "./providers/serpapi.ts";
-import * as demo from "./providers/demo.ts";
 import { type Audience, fits, withAudience } from "./audience.ts";
-import { checked, fromTitle } from "./details.ts";
+import { checked, fromTitle, withoutSize } from "./details.ts";
 import { readTitles } from "./providers/gemini.ts";
 import type { Scored } from "./types.ts";
 
 export const PER_BRAND = 3;
 
 // Uniform details for each listing, taken only from its own title.
-async function describe(list: Scored[]): Promise<void> {
+async function describe(list: Scored[]): Promise<string> {
   const rules = list.map((o) => fromTitle(o.title));
   let ai: Record<string, unknown>[] = [];
+  let how = "title rules";
   if (process.env.GEMINI_API_KEY && list.length) {
-    ai = await readTitles(list.slice(0, 40).map((o) => o.title)).catch(() => []);
+    try {
+      ai = await readTitles(list.slice(0, 40).map((o) => o.title));
+      how = `title rules + Gemini (${ai.length} of ${Math.min(list.length, 40)} read)`;
+    } catch (e) {
+      how = `title rules (Gemini failed: ${(e as Error).message.slice(0, 160)})`;
+    }
   }
-  list.forEach((o, i) => (o.details = ai[i] ? checked(o.title, ai[i] as any, rules[i]) : rules[i]));
+  list.forEach((o, i) => {
+    const d = ai[i] ? checked(o.title, ai[i] as any, rules[i]) : rules[i];
+    if (o.sizes && o.sizes.length > 1) d.size = o.sizes.join(", ");
+    o.details = d;
+  });
+  return how;
+}
+
+// One listing per product: "Tank Top (S)" and "Tank Top (XXL)" at the same
+// store and price become one row that lists both sizes.
+function mergeSizes(list: Offer[]): Offer[] {
+  const byKey = new Map<string, Offer>();
+  for (const o of list) {
+    const key = `${o.store}|${o.price}|${withoutSize(o.title)}`;
+    const size = fromTitle(o.title).size;
+    const first = byKey.get(key);
+    if (!first) {
+      byKey.set(key, { ...o, sizes: size ? [size] : [] });
+    } else if (size && !first.sizes!.includes(size)) {
+      first.sizes!.push(size);
+      if ((o.reviews ?? 0) > (first.reviews ?? 0)) Object.assign(first, { rating: o.rating, reviews: o.reviews });
+    }
+  }
+  return [...byKey.values()];
 }
 
 // Google Shopping often returns many listings of one brand. Keep the best
@@ -40,12 +68,10 @@ export type Provider = SearchResult["provider"];
 
 export class SetupError extends Error {}
 
-// Live data only. Sample listings run only when DEMO_MODE=1 is set on purpose
-// (for local development); a missing key is an error, never fake results.
+// Live data only: a missing key is an error, never made-up results.
 export function provider(): Provider {
   if (process.env.SERPER_API_KEY?.trim()) return "serper";
   if (process.env.SERPAPI_API_KEY?.trim()) return "serpapi";
-  if (process.env.DEMO_MODE === "1") return "demo";
   throw new SetupError("Live search isn't connected: this deployment can't see SERPAPI_API_KEY or SERPER_API_KEY. Add one in Vercel → Settings → Environment Variables (tick Production), then redeploy.");
 }
 
@@ -55,7 +81,6 @@ const CACHE = new Map<string, { at: number; offers: Offer[] }>();
 const HOUR = 3600_000;
 
 async function shop(q: string, p: Provider): Promise<Offer[]> {
-  if (p === "demo") return demo.shopping(q);
   const key = `${p}:${q.toLowerCase().trim()}`;
   const hit = CACHE.get(key);
   if (hit && Date.now() - hit.at < HOUR) return hit.offers;
@@ -84,7 +109,7 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
 
   // Google Shopping leans toward big sellers. If a chosen store came back thin,
   // ask again with the store's name in the query (one extra search per store).
-  if (opts.deep && p !== "demo") {
+  if (opts.deep) {
     const thin = stores.filter((id) => offers.filter((o) => o.store === id).length < 2);
     const extra = await Promise.allSettled(thin.map((id) => shop(`${query} ${storeName(id)}`, p)));
     used += thin.length;
@@ -95,8 +120,12 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
   const seen = new Set<string>();
   offers = offers.filter((o) => o.link && !seen.has(o.link) && seen.add(o.link));
 
-  const ranked = rank(offers.filter((o) => stores.includes(o.store) && fits(o.title, audience)), opts);
-  await describe(ranked);
+  const atStores = offers.filter((o) => stores.includes(o.store));
+  const forAudience = mergeSizes(atStores.filter((o) => fits(o.title, audience)));
+  const otherStores: Record<string, number> = {};
+  for (const o of offers) if (!stores.includes(o.store)) otherStores[o.storeName || "unknown"] = (otherStores[o.storeName || "unknown"] ?? 0) + 1;
+  const ranked = rank(forAudience, opts);
+  const how = await describe(ranked);
   const { shown: results, hidden } = spread(ranked);
   const missing = stores.filter((id) => !results.some((r) => r.store === id)).map(storeName);
   return {
@@ -107,8 +136,8 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
     bestPerStore: bestPerStore(results),
     searchesUsed: used,
     hiddenByBrand: hidden,
+    stats: { found: offers.length, atChosenStores: atStores.length, forAudience: forAudience.length, otherStores, details: how },
     note: [
-      p === "demo" ? "DEMO_MODE is on: these are sample listings, not real prices." : "",
       missing.length ? `No listings found on ${missing.join(", ")} for this search.` : "",
     ].filter(Boolean).join(" "),
   };

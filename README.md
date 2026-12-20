@@ -57,7 +57,7 @@ and call it from `lib/agent.ts`.
 
 ```bash
 npm install
-cp .env.example .env.local   # add keys (or DEMO_MODE=1 to try it without keys)
+cp .env.example .env.local   # add your keys
 npm run dev                  # http://localhost:3000
 npm test                     # ranking tests
 ```
@@ -76,5 +76,5 @@ app/api/photo           photo search
 lib/agent.ts            search, filter to chosen stores, rank
 lib/rank.ts             value score
 lib/stores.ts           store list and matching
-lib/providers/          serper, serpapi, gemini, demo
+lib/providers/          serper, serpapi, gemini
 ```

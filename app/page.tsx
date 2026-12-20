@@ -184,6 +184,9 @@ export default function Home() {
           )}
 
           {res && !res.photo && res.query && <p className="searched">Searched for “{res.query}”</p>}
+          {res?.stats && Object.keys(res.stats.otherStores).length > 0 && (
+                <p className="searched">Also found {Object.values(res.stats.otherStores).reduce((a, b) => a + b, 0)} listings on stores you didn't pick ({Object.entries(res.stats.otherStores).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k).join(", ")}).</p>
+              )}
 
           {res && !best && <p className="note">Nothing matched. Try fewer words, more stores or a higher max price.</p>}
 
@@ -252,7 +255,7 @@ export default function Home() {
                   </li>
                 ))}
               </ol>
-              <p className="s" style={{ color: "var(--mut)", fontSize: 14 }}>Searches used: {res.searchesUsed} · Source: {res.provider === "demo" ? "sample data" : res.provider === "serper" ? "Serper (Google Shopping)" : "SerpApi (Google Shopping)"}</p>
+              <p className="s" style={{ color: "var(--mut)", fontSize: 14 }}>Searches used: {res.searchesUsed} · Source: {res.provider === "serper" ? "Serper (Google Shopping)" : "SerpApi (Google Shopping)"}</p>
             </section>
           )}
         </div>
