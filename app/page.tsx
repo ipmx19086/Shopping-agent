@@ -178,7 +178,7 @@ export default function Home() {
                 <div><b>1. Search the stores</b><p>One Google Shopping search for India, kept to the stores you chose.</p></div>
                 <div><b>2. Trust the rating</b><p>Ratings with few reviews are pulled toward average, so 4.8★ from 6 reviews loses to 4.3★ from 12,000.</p></div>
                 <div><b>3. Weigh the price</b><p>Each price is compared with the typical price in the results.</p></div>
-                <div><b>4. Score the value</b><p>60% trusted quality, 40% price, out of 100. Highest score wins.</p></div>
+                <div><b>4. Score the value</b><p>45% trusted rating, 35% price, 20% number of reviews, out of 100. Items with under 20 reviews never take the top spot.</p></div>
               </div>
             </section>
           )}
