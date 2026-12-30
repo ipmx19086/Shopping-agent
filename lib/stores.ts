@@ -28,3 +28,20 @@ export function storeOf(source: string): string {
 }
 
 export const storeName = (id: string) => STORES.find((s) => s.id === id)?.name ?? id;
+
+// Stores named in the search ("hoodie from myntra", "jeans on amazon"): the
+// search keeps to them, and their names leave the search words.
+export function storesInQuery(q: string): { ids: string[]; rest: string } {
+  const ids: string[] = [];
+  let rest = q;
+  for (const s of STORES) {
+    const name = s.match.source.replace(/\\s\*/g, "\\s*");
+    const re = new RegExp(`\\b(?:(?:from|on|at|in|via)\\s+)?(?:${name})(?:\\.com|\\.in)?(?:\\s+fashion)?\\b`, "gi");
+    if (re.test(rest)) {
+      ids.push(s.id);
+      rest = rest.replace(re, " ");
+    }
+  }
+  rest = rest.replace(/\s+(?:and|or|,)\s*$/i, "").replace(/^\s*(?:and|or|,)\s+/i, "").replace(/\s{2,}/g, " ").trim();
+  return { ids, rest: rest || q };
+}

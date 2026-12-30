@@ -1,7 +1,7 @@
 // The shopping agent: search the stores, keep the ones the shopper picked,
 // and rank everything by value (trusted rating per rupee).
 import type { Offer, SearchResult } from "./types.ts";
-import { STORES, storeName, storeSearch } from "./stores.ts";
+import { STORES, storeName, storeSearch, storesInQuery } from "./stores.ts";
 import { bestPerStore, rank } from "./rank.ts";
 import * as serper from "./providers/serper.ts";
 import * as serpapi from "./providers/serpapi.ts";
@@ -10,7 +10,7 @@ import { askedBrand, checked, isBrand, isStyleWords, fromTitle, withoutSize } fr
 import { readTitles } from "./providers/gemini.ts";
 import type { Scored } from "./types.ts";
 
-export const PER_BRAND = 3;
+export const THIN = 6; // fewer listings than this from a store means ask again
 
 // Titles Gemini has already read, so repeat searches don't spend its allowance.
 const readBefore = new Map<string, Record<string, unknown>>();
@@ -69,19 +69,6 @@ function mergeSizes(list: Offer[]): Offer[] {
   return [...byKey.values()];
 }
 
-// Google Shopping often returns many listings of one brand. Keep the best
-// few of each so the list compares brands; the best pick is unaffected.
-function spread(list: Scored[]): { shown: Scored[]; hidden: number } {
-  const count: Record<string, number> = {};
-  const shown = list.filter((o) => {
-    const b = (o.details?.brand ?? "").toLowerCase();
-    if (!b) return true;
-    count[b] = (count[b] ?? 0) + 1;
-    return count[b] <= PER_BRAND;
-  });
-  return { shown, hidden: list.length - shown.length };
-}
-
 export type Provider = SearchResult["provider"];
 
 export class SetupError extends Error {}
@@ -121,22 +108,52 @@ const shop = (q: string, p: Provider) => cached(`${p}:google:${norm(q)}`, () => 
 // is the provider. One search each, only for stores the shopper picked.
 const DIRECT: Record<string, (q: string) => Promise<Offer[]>> = { amazon: serpapi.amazon, flipkart: serpapi.flipkart };
 
-export type SearchOpts = { stores?: string[]; maxPrice?: number; minRating?: number; deep?: boolean; audience?: Audience };
+export type SearchOpts = { stores?: string[]; maxPrice?: number; minRating?: number; audience?: Audience };
 
 export async function search(typed: string, opts: SearchOpts = {}): Promise<SearchResult> {
   const p = provider();
   const audience = opts.audience ?? "any";
-  const query = withAudience(typed, audience);
-  const stores = opts.stores?.length ? opts.stores : STORES.filter((s) => s.default).map((s) => s.id);
+  // "hoodie from myntra": search only Myntra, for "hoodie".
+  const named = storesInQuery(typed);
+  const words = named.ids.length ? named.rest : typed;
+  const query = withAudience(words, audience);
+  const stores = named.ids.length ? named.ids : opts.stores?.length ? opts.stores : STORES.filter((s) => s.default).map((s) => s.id);
   const direct = p === "serpapi" ? stores.filter((id) => DIRECT[id]) : [];
+  // Stores reached only through Google Shopping. A store named in the search
+  // gets its own Google search ("hoodie myntra") from the start.
+  const viaGoogle = stores.filter((id) => !direct.includes(id));
+  const upfront = named.ids.length ? viaGoogle.slice(0, 2) : [];
   const sources: Record<string, string> = {};
-  const [google, ...directRuns] = await Promise.allSettled([
+  const [google, ...runs] = await Promise.allSettled([
     shop(query, p),
     ...direct.map((id) => cached(`serpapi:${id}:${norm(query)}`, () => DIRECT[id](query), p)),
+    ...upfront.map((id) => shop(`${query} ${storeName(id)}`, p)),
   ]);
   if (google.status === "rejected") throw google.reason; // key or allowance problems surface here
-  let used = 1 + direct.length;
+  const directRuns = runs.slice(0, direct.length);
+  const storeRuns = runs.slice(direct.length);
+  let used = 1 + direct.length + upfront.length;
   sources.google = `${google.value.length} listings`;
+  let fromGoogle = google.value.slice();
+  upfront.forEach((id, i) => {
+    const r = storeRuns[i];
+    const got = r.status === "fulfilled" ? r.value : [];
+    fromGoogle = fromGoogle.concat(got);
+    sources[`google + ${storeName(id)}`] = r.status === "fulfilled" ? `${got.filter((o) => o.store === id).length} ${storeName(id)} listings` : "failed";
+  });
+  // Google Shopping's top 40 mixes every seller, so a chosen store can come
+  // back with few listings. Ask again with the store's name (up to 2 stores).
+  const thin = viaGoogle.filter((id) => !upfront.includes(id) && fromGoogle.filter((o) => o.store === id).length < THIN).slice(0, 2);
+  if (thin.length) {
+    const extra = await Promise.allSettled(thin.map((id) => shop(`${query} ${storeName(id)}`, p)));
+    used += thin.length;
+    thin.forEach((id, i) => {
+      const r = extra[i];
+      const got = r.status === "fulfilled" ? r.value : [];
+      fromGoogle = fromGoogle.concat(got);
+      sources[`google + ${storeName(id)}`] = r.status === "fulfilled" ? `${got.filter((o) => o.store === id).length} ${storeName(id)} listings` : "failed";
+    });
+  }
   // Keep Google's listing for a store only when its direct search gave nothing.
   const covered = new Set<string>();
   let offers: Offer[] = [];
@@ -151,22 +168,13 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
     }
   });
   offers = offers.concat(
-    google.value
+    fromGoogle
       .filter((o) => !covered.has(o.store))
       .map((o) => {
         const s = storeSearch(o.store, o.title);
         return s ? { ...o, link: s, linkKind: "store-search" as const } : o;
       }),
   );
-
-  // Google Shopping leans toward big sellers. If a chosen store came back thin,
-  // ask again with the store's name in the query (one extra search per store).
-  if (opts.deep) {
-    const thin = stores.filter((id) => offers.filter((o) => o.store === id).length < 2);
-    const extra = await Promise.allSettled(thin.map((id) => shop(`${query} ${storeName(id)}`, p)));
-    used += thin.length;
-    for (const e of extra) if (e.status === "fulfilled") offers = offers.concat(e.value);
-  }
 
   // Same listing can come back twice; keep one per link.
   const seen = new Set<string>();
@@ -187,7 +195,7 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
     note1(o.storeBrand ?? fromTitle(o.title).brand);
     if (o.store === "other") note1(o.storeName, true);
   }
-  const brand = askedBrand(typed, [...seenBrands.values()]);
+  const brand = askedBrand(words, [...seenBrands.values()]);
   const ownStore = (o: Offer) => !!brand && o.store === "other" && isBrand({ title: "", storeName: o.storeName }, brand);
 
   const atStores = offers.filter((o) => stores.includes(o.store) || ownStore(o));
@@ -203,8 +211,8 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
   for (const o of offers) if (!stores.includes(o.store) && !ownStore(o)) otherStores[o.storeName || "unknown"] = (otherStores[o.storeName || "unknown"] ?? 0) + 1;
   const ranked = rank(forAudience, opts);
   const how = await describe(ranked, brand && !brandNote ? brand : null);
-  // One brand asked for: show all of its listings, not just the best 3.
-  const { shown: results, hidden } = brand && !brandNote ? { shown: ranked, hidden: 0 } : spread(ranked);
+  // Every listing goes to the page; its filters (and "best 3 per brand") work there.
+  const results = ranked;
   const missing = stores.filter((id) => !results.some((r) => r.store === id)).map(storeName);
   return {
     query,
@@ -213,7 +221,7 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
     results,
     bestPerStore: bestPerStore(results),
     searchesUsed: used,
-    hiddenByBrand: hidden,
+    storesNamed: named.ids.length ? named.ids : undefined,
     brand: brand && !brandNote ? brand : undefined,
     stats: { found: offers.length, atChosenStores: atStores.length, forAudience: forAudience.length, otherStores, details: how, sources, rawSample: p === "serpapi" ? serpapi.lastSample : undefined },
     note: [

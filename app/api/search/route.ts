@@ -13,7 +13,6 @@ export async function POST(req: Request) {
       stores: Array.isArray(b.stores) ? b.stores.map(String) : undefined,
       maxPrice: Number(b.maxPrice) || undefined,
       minRating: Number(b.minRating) || undefined,
-      deep: Boolean(b.deep),
       audience: asAudience(b.audience),
     });
     return NextResponse.json(result);
