@@ -35,3 +35,11 @@ test("'Plus Size Jeans' has no size; 'Size M' does", () => {
   assert.equal(fromTitle("Women's Denim Stretchable Mid Rise Plus Size Jeans").size, null);
   assert.equal(fromTitle("HRX Men Running T-Shirt Size M").size, "M");
 });
+
+test("Google's seller suffix is dropped from titles", async () => {
+  const { storeTitle } = await import("../lib/providers/serpapi.ts");
+  assert.equal(storeTitle("H&M Oversized Fit Printed Hoodie (XS) by Myntra", "Myntra"), "H&M Oversized Fit Printed Hoodie (XS)");
+  assert.equal(storeTitle("Victoria's Secret Very Sexy Push-Up Bra At Nykaa", "Nykaa Fashion"), "Victoria's Secret Very Sexy Push-Up Bra");
+  assert.equal(storeTitle("Very Sexy Viper Lace Push-Up Bra, Black, 34B - Women's Bras - Victoria's Secret", "Victoria's Secret"), "Very Sexy Viper Lace Push-Up Bra, Black, 34B - Women's Bras");
+  assert.equal(storeTitle("Nobero Oversized Solid Hoodie for Men Cotton Fleece", "Myntra"), "Nobero Oversized Solid Hoodie for Men Cotton Fleece");
+});

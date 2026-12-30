@@ -9,7 +9,12 @@ const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
 const site = (o: Offer) => (o.store === "other" ? o.storeName || "brand store" : storeName(o.store));
 const off = (o: Offer) => (o.mrp && o.mrp > o.price ? Math.round((1 - o.price / o.mrp) * 100) : 0);
 const NO_BRAND = "Brand not listed";
-const brandOf = (o: Offer) => o.details?.brand ?? NO_BRAND;
+// Brands that differ only in capitals ("WOOSTRO", "Woostro") are one brand.
+const brandOf = (o: Offer) => {
+  const b = o.details?.brand;
+  if (!b) return NO_BRAND;
+  return b === b.toUpperCase() && b.length > 4 ? b.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : b;
+};
 const PER_BRAND = 3;
 
 type Filters = { sort: string; min: string; max: string; rating: string; discount: string; brands: string[]; stores: string[]; mix: boolean };

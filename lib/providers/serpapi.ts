@@ -11,10 +11,19 @@ const get = (params: Record<string, string>) =>
 // absurdly so (Google sometimes passes "15% off" or a unit price here).
 const realMrp = (mrp: number | null, price: number | null) => (mrp && price && mrp > price && mrp <= price * 20 ? mrp : null);
 
+// Google Shopping adds the seller to some titles ("… by Myntra", "… At Nykaa",
+// "… - Women's Bras - Victoria's Secret"); drop it so the title reads as the store lists it.
+export function storeTitle(title: string, source: string): string {
+  const seller = source.replace(/\.(com|in)$/i, "").trim();
+  let t = title.replace(/\s+(?:by|at|on|from)\s+(?:myntra|ajio|nykaa(?: fashion)?|flipkart|amazon(?:\.in)?|tata ?cliq|meesho)\s*$/i, "");
+  if (seller) t = t.replace(new RegExp(`\\s+[-|–]\\s+${seller.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i"), "");
+  return t.trim() || title;
+}
+
 export async function shopping(q: string): Promise<Offer[]> {
   const data = await get({ engine: "google_shopping", q, gl: "in", hl: "en", location: "India" });
   return (data.shopping_results ?? []).map((r: any): Offer => ({
-    title: r.title,
+    title: storeTitle(String(r.title ?? ""), r.source ?? ""),
     storeName: r.source ?? "",
     store: storeOf(r.source ?? ""),
     price: r.extracted_price ?? parsePrice(r.price),
