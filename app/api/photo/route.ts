@@ -54,7 +54,8 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ...result,
       photo: { ...photo, image: linked?.imageUrl, source: linked?.source },
-      lookalikes: alike.slice(0, 12),
+      // Shops only: social posts (often the very post that was pasted) aren't products.
+      lookalikes: alike.filter((o) => !/instagram|facebook|pinterest|youtube|tiktok|threads|twitter|x\.com|reddit/i.test(`${o.storeName} ${o.link}`)).slice(0, 12),
       searchesUsed: result.searchesUsed + (lensUrl ? 1 : 0),
     });
   } catch (e) {
