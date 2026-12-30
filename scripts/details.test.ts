@@ -62,3 +62,16 @@ test("style words are not brands, and an item must be a real item", () => {
   assert.equal(d.item, "Jeans");
   assert.equal(checked("Tokyo Talkies Women Slim", { item: "Slim" }, fromTitle("Tokyo Talkies Women Slim")).item, null);
 });
+
+test("results keep to the kind of item asked for", async () => {
+  const { itemTest } = await import("../lib/details.ts");
+  const coat = itemTest("women light blue denim long trench coat")!;
+  assert.ok(coat("Women's Polo Neck Full Sleeves Patch Pocket Denim Overcoat Knee-Length"));
+  assert.ok(coat("LifeShe Denim Trench Coat Women Midi Long Jean Jacket"));
+  assert.ok(!coat("Women's Cotton Turtle Neck Sweater"));
+  const hoodie = itemTest("hoodie")!;
+  assert.ok(hoodie("Unisex-Adult Hooded Sweatshirt"));
+  assert.ok(hoodie("Nobero Oversized Solid Hoodie for Men"));
+  assert.ok(!hoodie("Men's Printed Round Neck T-Shirt"));
+  assert.equal(itemTest("victoria secret"), null);
+});

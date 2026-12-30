@@ -15,7 +15,8 @@ const realMrp = (mrp: number | null, price: number | null) => (mrp && price && m
 // "… - Women's Bras - Victoria's Secret"); drop it so the title reads as the store lists it.
 export function storeTitle(title: string, source: string): string {
   const seller = source.replace(/\.(com|in)$/i, "").trim();
-  let t = title.replace(/\s+(?:by|at|on|from)\s+(?:myntra|ajio|nykaa(?: fashion)?|flipkart|amazon(?:\.in)?|tata ?cliq|meesho)\s*$/i, "");
+  // Sometimes glued on with no space or after stray quotes: "Sweatshirtby Myntra", "Sweatshirt'"'by Myntra".
+  let t = title.replace(/['"\s]*(?:\bby|by|\bat|\bon|\bfrom)\s+(?:myntra|ajio|nykaa(?: fashion)?|flipkart|amazon(?:\.in)?|tata ?cliq|meesho)\s*$/i, "");
   if (seller) t = t.replace(new RegExp(`\\s+[-|–]\\s+${seller.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i"), "");
   return t.trim() || title;
 }

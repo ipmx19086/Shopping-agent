@@ -195,3 +195,21 @@ export function isBrand(o: { title: string; storeName?: string; brand?: string |
   const key = brandKey(brand);
   return [o.brand ?? "", o.title, o.storeName ?? ""].some((t) => t && hasKey(t, key));
 }
+
+// Other ways stores name the same item ("Hooded Sweatshirt" for a hoodie).
+const SAME_ITEM: Record<string, string[]> = {
+  hoodie: ["hooded"], "t-shirt": ["tshirt", "tee", "t shirt"], tshirt: ["t-shirt", "tee"], tee: ["t-shirt", "tshirt"],
+  "tank top": ["tank", "camisole"], tank: ["tank top"], coat: ["overcoat", "trench"], heels: ["heel", "pumps", "stilettos"],
+  sneakers: ["sneaker", "running shoes", "casual shoes"], pants: ["trousers"], trousers: ["pants"], jeans: ["jean", "denims"],
+  sweatshirt: ["hoodie", "hooded"], kurta: ["kurti"], kurti: ["kurta"], pyjama: ["pajama", "pyjamas", "night suit"],
+};
+
+// The kind of item the shopper asked for, as a test for listing titles:
+// "women light blue denim long trench coat" → titles with coat/overcoat/trench.
+export function itemTest(query: string): ((title: string) => boolean) | null {
+  const item = ITEMS.find((i) => new RegExp(`(^|[^a-z0-9])${esc(i)}e?s?($|[^a-z0-9])`, "i").test(query));
+  if (!item) return null;
+  const words = [item, ...(SAME_ITEM[item] ?? [])];
+  const re = new RegExp(`(^|[^a-z0-9])(${words.map(esc).join("|")})e?s?($|[^a-z0-9])`, "i");
+  return (title) => re.test(title);
+}

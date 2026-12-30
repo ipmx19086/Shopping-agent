@@ -6,10 +6,11 @@ import { bestPerStore, rank } from "./rank.ts";
 import * as serper from "./providers/serper.ts";
 import * as serpapi from "./providers/serpapi.ts";
 import { type Audience, fits, withAudience } from "./audience.ts";
-import { askedBrand, checked, isBrand, isStyleWords, fromTitle, withoutSize } from "./details.ts";
+import { askedBrand, checked, itemTest, isBrand, isStyleWords, fromTitle, withoutSize } from "./details.ts";
 import { readTitles } from "./providers/gemini.ts";
 import type { Scored } from "./types.ts";
 
+const MIN_SAME_ITEM = 5;
 export const THIN = 6; // fewer listings than this from a store means ask again
 
 // Titles Gemini has already read, so repeat searches don't spend its allowance.
@@ -205,6 +206,13 @@ export async function search(typed: string, opts: SearchOpts = {}): Promise<Sear
     const only = pool.filter((o) => isBrand({ title: o.title, storeName: o.storeName, brand: o.storeBrand ?? fromTitle(o.title).brand }, brand));
     if (only.length) pool = only;
     else brandNote = `No ${brand} listings came back from the stores searched, so these are similar items from other brands.`;
+  }
+  // Keep to the kind of item asked for (a turtleneck sweater isn't a trench
+  // coat), when enough listings are that item.
+  const isItem = itemTest(words);
+  if (isItem) {
+    const same = pool.filter((o) => isItem(o.title));
+    if (same.length >= MIN_SAME_ITEM) pool = same;
   }
   const forAudience = mergeSizes(pool);
   const otherStores: Record<string, number> = {};

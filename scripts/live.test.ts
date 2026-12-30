@@ -41,5 +41,8 @@ test("Google's seller suffix is dropped from titles", async () => {
   assert.equal(storeTitle("H&M Oversized Fit Printed Hoodie (XS) by Myntra", "Myntra"), "H&M Oversized Fit Printed Hoodie (XS)");
   assert.equal(storeTitle("Victoria's Secret Very Sexy Push-Up Bra At Nykaa", "Nykaa Fashion"), "Victoria's Secret Very Sexy Push-Up Bra");
   assert.equal(storeTitle("Very Sexy Viper Lace Push-Up Bra, Black, 34B - Women's Bras - Victoria's Secret", "Victoria's Secret"), "Very Sexy Viper Lace Push-Up Bra, Black, 34B - Women's Bras");
+  assert.equal(storeTitle("BAESD Women Printed Hooded Sweatshirtby Myntra", "Myntra"), "BAESD Women Printed Hooded Sweatshirt");
+  assert.equal(storeTitle("Kasendra Women Sweatshirt'\"'by Myntra", "Myntra"), "Kasendra Women Sweatshirt");
+  assert.equal(storeTitle("Women Sweatshirt at Nykaa Fashion", "Nykaa Fashion"), "Women Sweatshirt");
   assert.equal(storeTitle("Nobero Oversized Solid Hoodie for Men Cotton Fleece", "Myntra"), "Nobero Oversized Solid Hoodie for Men Cotton Fleece");
 });
